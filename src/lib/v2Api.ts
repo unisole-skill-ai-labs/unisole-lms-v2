@@ -127,6 +127,20 @@ export const v2Api = {
     request<any>(`/api/v2/batches/${batchId}`, { method: "DELETE" }),
   getBatchStudents: (batchId: string) =>
     request<{ students: any[] }>(`/api/v2/batches/${batchId}/students`),
+  listUnassignedStudents: (
+    batchId: string,
+    filters?: { college?: string; program?: string; search?: string; includeUnpaid?: boolean }
+  ) => {
+    const params = new URLSearchParams();
+    if (filters?.college) params.set("college", filters.college);
+    if (filters?.program) params.set("program", filters.program);
+    if (filters?.search) params.set("search", filters.search);
+    if (filters?.includeUnpaid) params.set("includeUnpaid", "true");
+    const qs = params.toString();
+    return request<{ students: any[] }>(
+      `/api/v2/batches/${batchId}/unassigned-students${qs ? `?${qs}` : ""}`
+    );
+  },
   assignStudentsToBatch: (batchId: string, userIds: string[]) =>
     request<any>(`/api/v2/batches/${batchId}/students`, {
       method: "POST",

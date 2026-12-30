@@ -323,6 +323,7 @@ interface LmsStoreContextValue {
   removeBatch: (batchId: string) => void;
   updateBatchInfo: (batchId: string, patch: Partial<Pick<Batch, "name" | "schedule" | "status">>) => void;
   addStudentToBatch: (batchId: string, input: { name: string; phone: string; email: string; rollNumber: string; collegeName: string }) => Student;
+  assignExistingStudentsToBatch: (batchId: string, userIds: string[]) => Promise<void>;
   removeStudentFromBatch: (studentId: string) => void;
   scheduleLecture: (batchId: string, input: { title: string; date: string; time: string; durationMins: number }) => Lecture;
   uploadStudyMaterial: (batchId: string, input: { title: string; type: StudyMaterial["type"]; sizeLabel: string }) => StudyMaterial;
@@ -681,6 +682,19 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return created;
   };
 
+  const assignExistingStudentsToBatch = async (batchId: string, userIds: string[]) => {
+    if (userIds.length === 0) return;
+    if (!USE_MOCK_DATA) {
+      await v2Api.assignStudentsToBatch(batchId, userIds);
+      await refreshLiveData();
+      return;
+    }
+    const idSet = new Set(userIds);
+    setStudents((prev) =>
+      prev.map((s) => (idSet.has(s.id) ? { ...s, batchId } : s))
+    );
+  };
+
   const removeStudentFromBatch = (studentId: string) => {
     setStudents((prev) => prev.filter((s) => s.id !== studentId));
   };
@@ -955,6 +969,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         removeBatch,
         updateBatchInfo,
         addStudentToBatch,
+        assignExistingStudentsToBatch,
         removeStudentFromBatch,
         scheduleLecture,
         uploadStudyMaterial,

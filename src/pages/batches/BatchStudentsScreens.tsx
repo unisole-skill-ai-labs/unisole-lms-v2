@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Eye, Plus, Search, Trash2, User } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatCard, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
+import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 
 export const BatchStudentsListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
@@ -99,110 +100,357 @@ export const BatchStudentsListScreen: React.FC = () => {
   );
 };
 
+interface CandidateRow {
+  userId: string;
+  name: string | null;
+  phone: string | null;
+  collegeName: string | null;
+  programName: string | null;
+  universityRollNumber: string | null;
+  selectedPathwayTitle?: string | null;
+}
+
 export const AddStudentToBatchScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, addStudentToBatch } = useLmsStore();
+  const { batches, students, addStudentToBatch, assignExistingStudentsToBatch } = useLmsStore();
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
 
+  const [collegeFilter, setCollegeFilter] = useState("");
+  const [programFilter, setProgramFilter] = useState("");
+  const [searchFilter, setSearchFilter] = useState("");
+  const [includeUnpaid, setIncludeUnpaid] = useState(false);
+  const [candidates, setCandidates] = useState<CandidateRow[]>([]);
+  const [loadingCandidates, setLoadingCandidates] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [submittingBulk, setSubmittingBulk] = useState(false);
+  const [bulkError, setBulkError] = useState("");
+
+  const [showManual, setShowManual] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [rollNumber, setRollNumber] = useState("");
   const [collegeName, setCollegeName] = useState("");
 
+  useEffect(() => {
+    if (!batch) return;
+    if (USE_MOCK_DATA) {
+      const cQ = collegeFilter.trim().toLowerCase();
+      const sQ = searchFilter.trim().toLowerCase();
+      const mockList: CandidateRow[] = students
+        .filter((s) => s.batchId !== batch.id)
+        .filter((s) => (!cQ ? true : s.collegeName.toLowerCase().includes(cQ)))
+        .filter((s) =>
+          !sQ
+            ? true
+            : s.name.toLowerCase().includes(sQ) ||
+              s.rollNumber.toLowerCase().includes(sQ) ||
+              s.phone.toLowerCase().includes(sQ)
+        )
+        .map((s) => ({
+          userId: s.id,
+          name: s.name,
+          phone: s.phone,
+          collegeName: s.collegeName,
+          programName: "BCA",
+          universityRollNumber: s.rollNumber,
+        }));
+      setCandidates(mockList);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingCandidates(true);
+    setBulkError("");
+    v2Api
+      .listUnassignedStudents(batch.id, {
+        college: collegeFilter || undefined,
+        program: programFilter || undefined,
+        search: searchFilter || undefined,
+        includeUnpaid,
+      })
+      .then((res) => {
+        if (!cancelled) setCandidates(res.students || []);
+      })
+      .catch((err) => {
+        if (!cancelled) setBulkError(err?.message || "Failed to load students");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCandidates(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [batch?.id, collegeFilter, programFilter, searchFilter, includeUnpaid, students]);
+
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
-  return (
-    <div className="max-w-xl space-y-6">
-      <BackLink to={`/batches/${batch.id}/students`} label="Back to Batch Students" />
-      <PageHeader title="Add Student to Batch" subtitle={`Enroll a learner into ${batch.name}.`} />
+  const allSelected =
+    candidates.length > 0 && candidates.every((c) => selectedIds.includes(c.userId));
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!name.trim() || !phone.trim()) return;
-          const created = addStudentToBatch(batch.id, {
-            name,
-            phone,
-            email: email || `${name.toLowerCase().replace(/\s+/g, ".")}@student.unisole.org`,
-            rollNumber: rollNumber || "24HPNEW",
-            collegeName: collegeName || "Government Degree College, Shimla",
-          });
-          navigate(`/batches/${batch.id}/students/${created.id}`);
-        }}
-        className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
-      >
-        <div>
-          <label className="block text-xs font-semibold text-slate-700">Student Name *</label>
-          <input
-            type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Diya Thakur"
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
-          />
-        </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(candidates.map((c) => c.userId));
+    }
+  };
+
+  const toggleOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleBulkAssign = async () => {
+    if (selectedIds.length === 0) return;
+    setSubmittingBulk(true);
+    setBulkError("");
+    try {
+      await assignExistingStudentsToBatch(batch.id, selectedIds);
+      navigate(`/batches/${batch.id}/students`);
+    } catch (err: any) {
+      setBulkError(err?.message || "Failed to assign students");
+    } finally {
+      setSubmittingBulk(false);
+    }
+  };
+
+  return (
+    <div className="max-w-3xl space-y-6">
+      <BackLink to={`/batches/${batch.id}/students`} label="Back to Batch Students" />
+      <PageHeader
+        title="Bulk Add Students to Batch"
+        subtitle={`Filter registered students by College & Program and enroll them into ${batch.name}.`}
+      />
+
+      {/* Bulk Filter & Multi-Select Picker */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Phone *</label>
-            <input
-              type="tel"
-              required
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+91 78764 55555"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-slate-700">University Roll No.</label>
+            <label className="block text-[11px] font-semibold text-slate-600">
+              College Filter
+            </label>
             <input
               type="text"
-              value={rollNumber}
-              onChange={(e) => setRollNumber(e.target.value)}
-              placeholder="24HP1234"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm uppercase focus:border-blue-500 focus:outline-none"
+              value={collegeFilter}
+              onChange={(e) => setCollegeFilter(e.target.value)}
+              placeholder="e.g. Sarkaghat, Kotshera..."
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600">
+              Program / Course
+            </label>
+            <input
+              type="text"
+              value={programFilter}
+              onChange={(e) => setProgramFilter(e.target.value)}
+              placeholder="e.g. BCA, B.Com, B.Sc..."
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600">
+              Search Name / Roll / Phone
+            </label>
+            <input
+              type="text"
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+              placeholder="Search..."
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
           </div>
         </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-700">Email</label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="diya@student.unisole.org"
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-semibold text-slate-700">College Name</label>
-          <input
-            type="text"
-            value={collegeName}
-            onChange={(e) => setCollegeName(e.target.value)}
-            placeholder="Dr. Sarvepalli Radhakrishnan GDC Dharampur (Mandi)"
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
-          />
-        </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-2">
-          <Link
-            to={`/batches/${batch.id}/students`}
-            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700"
-          >
-            Cancel
-          </Link>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+          <div className="flex items-center gap-4">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={toggleAll}
+                className="h-4 w-4 rounded border-slate-300 text-blue-600"
+              />
+              Select All ({candidates.length})
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs text-slate-500 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={includeUnpaid}
+                onChange={(e) => setIncludeUnpaid(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+              />
+              Include unpaid registrations
+            </label>
+          </div>
           <button
-            type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            type="button"
+            disabled={selectedIds.length === 0 || submittingBulk}
+            onClick={handleBulkAssign}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50 hover:bg-blue-700"
           >
-            Add Student
+            {submittingBulk
+              ? "Adding..."
+              : `Add Selected Students (${selectedIds.length})`}
           </button>
         </div>
-      </form>
+
+        {bulkError && (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{bulkError}</p>
+        )}
+
+        <div className="max-h-80 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
+          {loadingCandidates ? (
+            <div className="p-6 text-center text-xs text-slate-500">Loading students...</div>
+          ) : candidates.length === 0 ? (
+            <div className="p-6 text-center text-xs text-slate-500">
+              No matching unassigned students found. Try clearing filters or enabling "Include unpaid".
+            </div>
+          ) : (
+            candidates.map((c) => {
+              const checked = selectedIds.includes(c.userId);
+              return (
+                <label
+                  key={c.userId}
+                  className={`flex items-center justify-between gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 ${
+                    checked ? "bg-blue-50/50" : ""
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleOne(c.userId)}
+                      className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-slate-900">
+                        {c.name || "Student"}{" "}
+                        {c.universityRollNumber && (
+                          <span className="text-xs text-slate-500">
+                            ({c.universityRollNumber})
+                          </span>
+                        )}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
+                        {c.collegeName || "College N/A"} · {c.programName || "Program N/A"} ·{" "}
+                        {c.phone || ""}
+                      </p>
+                    </div>
+                  </div>
+                  {c.selectedPathwayTitle && (
+                    <StatusBadge label={c.selectedPathwayTitle} tone="info" />
+                  )}
+                </label>
+              );
+            })
+          )}
+        </div>
+      </div>
+
+      {/* Optional Manual Single-Student Fallback */}
+      <div>
+        <button
+          type="button"
+          onClick={() => setShowManual((v) => !v)}
+          className="text-xs font-medium text-slate-500 hover:text-slate-900"
+        >
+          {showManual ? "Hide manual single-student form" : "+ Or add a single student manually"}
+        </button>
+
+        {showManual && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim() || !phone.trim()) return;
+              const created = addStudentToBatch(batch.id, {
+                name,
+                phone,
+                email: email || `${name.toLowerCase().replace(/\s+/g, ".")}@student.unisole.org`,
+                rollNumber: rollNumber || "24HPNEW",
+                collegeName: collegeName || "Government Degree College, Shimla",
+              });
+              navigate(`/batches/${batch.id}/students/${created.id}`);
+            }}
+            className="mt-3 space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+          >
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Student Name *</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Diya Thakur"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Phone *</label>
+                <input
+                  type="tel"
+                  required
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+91 78764 55555"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">University Roll No.</label>
+                <input
+                  type="text"
+                  value={rollNumber}
+                  onChange={(e) => setRollNumber(e.target.value)}
+                  placeholder="24HP1234"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm uppercase focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Email</label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="diya@student.unisole.org"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">College Name</label>
+              <input
+                type="text"
+                value={collegeName}
+                onChange={(e) => setCollegeName(e.target.value)}
+                placeholder="Government Degree College, Sarkaghat"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <Link
+                to={`/batches/${batch.id}/students`}
+                className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700"
+              >
+                Cancel
+              </Link>
+              <button
+                type="submit"
+                className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                Add Student
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
 };
