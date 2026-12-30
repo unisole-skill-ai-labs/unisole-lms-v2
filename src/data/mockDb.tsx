@@ -1,4 +1,21 @@
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+  ADMIN_BACKUP_TOKEN_KEY,
+  API_BASE,
+  USE_MOCK_DATA,
+  getStoredToken,
+  setStoredToken,
+  v2Api,
+  type AuthUser,
+} from "@/lib/v2Api";
+import {
+  mapApiBatch,
+  mapApiBroadcast,
+  mapApiMentor,
+  mapApiMessage,
+  mapApiStudent,
+  roleToPersona,
+} from "@/lib/v2Mappers";
 import type {
   Assignment,
   AssignmentSubmission,
@@ -277,6 +294,16 @@ interface LmsStoreContextValue {
   masqueradeStudentId: string | null;
   startMasquerade: (studentId: string) => void;
   exitMasquerade: () => void;
+  isMockMode: boolean;
+  apiBaseUrl: string;
+  authUser: AuthUser | null;
+  authLoading: boolean;
+  dataLoading: boolean;
+  apiError: string | null;
+  clearApiError: () => void;
+  handleLoginSuccess: (user: AuthUser, token: string) => void;
+  logout: () => void;
+  refreshLiveData: () => Promise<void>;
   mentors: Mentor[];
   batches: Batch[];
   students: Student[];
@@ -313,35 +340,220 @@ const LmsStoreContext = createContext<LmsStoreContextValue | null>(null);
 
 export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [persona, setPersona] = useState<PersonaRole>("admin");
-  const [activeMentorId] = useState<string>("mnt_1");
+  const [activeMentorId, setActiveMentorId] = useState<string>("mnt_1");
   const [activeStudentId, setActiveStudentId] = useState<string>("stu_1");
   const [masqueradeStudentId, setMasqueradeStudentId] = useState<string | null>(null);
 
-  const [mentors, setMentors] = useState<Mentor[]>(INITIAL_MENTORS);
-  const [batches, setBatches] = useState<Batch[]>(INITIAL_BATCHES);
-  const [students, setStudents] = useState<Student[]>(INITIAL_STUDENTS);
-  const [lectures, setLectures] = useState<Lecture[]>(INITIAL_LECTURES);
-  const [materials, setMaterials] = useState<StudyMaterial[]>(INITIAL_MATERIALS);
-  const [assignments, setAssignments] = useState<Assignment[]>(INITIAL_ASSIGNMENTS);
-  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>(INITIAL_SUBMISSIONS);
-  const [logs, setLogs] = useState<DailyLogEntry[]>(INITIAL_LOGS);
-  const [messages, setMessages] = useState<ChatMessage[]>(INITIAL_MESSAGES);
-  const [broadcasts, setBroadcasts] = useState<Broadcast[]>(INITIAL_BROADCASTS);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState<boolean>(!USE_MOCK_DATA);
+  const [dataLoading, setDataLoading] = useState<boolean>(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const [mentors, setMentors] = useState<Mentor[]>(USE_MOCK_DATA ? INITIAL_MENTORS : []);
+  const [batches, setBatches] = useState<Batch[]>(USE_MOCK_DATA ? INITIAL_BATCHES : []);
+  const [students, setStudents] = useState<Student[]>(USE_MOCK_DATA ? INITIAL_STUDENTS : []);
+  const [lectures, setLectures] = useState<Lecture[]>(USE_MOCK_DATA ? INITIAL_LECTURES : []);
+  const [materials, setMaterials] = useState<StudyMaterial[]>(USE_MOCK_DATA ? INITIAL_MATERIALS : []);
+  const [assignments, setAssignments] = useState<Assignment[]>(USE_MOCK_DATA ? INITIAL_ASSIGNMENTS : []);
+  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>(USE_MOCK_DATA ? INITIAL_SUBMISSIONS : []);
+  const [logs, setLogs] = useState<DailyLogEntry[]>(USE_MOCK_DATA ? INITIAL_LOGS : []);
+  const [messages, setMessages] = useState<ChatMessage[]>(USE_MOCK_DATA ? INITIAL_MESSAGES : []);
+  const [broadcasts, setBroadcasts] = useState<Broadcast[]>(USE_MOCK_DATA ? INITIAL_BROADCASTS : []);
+
+  const clearApiError = useCallback(() => setApiError(null), []);
+
+  const loadLiveData = useCallback(async (user: AuthUser) => {
+    if (USE_MOCK_DATA) return;
+    setDataLoading(true);
+    setApiError(null);
+    const role = roleToPersona(user.role);
+    try {
+      if (role === "student" || user.isImpersonation) {
+        const dash = await v2Api.getStudentDashboard().catch(() => null);
+        const [chatRes, annRes] = await Promise.all([
+          v2Api.getStudentChat().catch(() => ({ messages: [] })),
+          v2Api.getStudentAnnouncements().catch(() => ({ announcements: [], broadcasts: [] })),
+        ]);
+        const studentRecord: Student = {
+          id: user.id,
+          name: user.name || "Student",
+          phone: user.phone || "",
+          email: user.email || "",
+          rollNumber: dash?.student?.rollNumber || "—",
+          collegeName: dash?.student?.collegeName || "Unisole Partner College",
+          batchId: dash?.batch?.id || dash?.student?.batchId || "bat_live",
+          attendanceRate: Number(dash?.attendanceRate ?? dash?.metrics?.attendanceRate ?? 0),
+          assignmentScoreAvg: Number(dash?.assignmentScoreAvg ?? 0),
+          logbookHours: Number(dash?.logbookHours ?? 0),
+          telegramVerified: Boolean(dash?.telegramVerified ?? false),
+        };
+        setStudents([studentRecord]);
+        setActiveStudentId(studentRecord.id);
+        if (dash?.batch) {
+          setBatches([mapApiBatch(dash.batch)]);
+        }
+        const chatList = Array.isArray(chatRes?.messages) ? chatRes.messages : [];
+        setMessages(chatList.map((m: any) => mapApiMessage(m, studentRecord.batchId, studentRecord.id)));
+        const annList = Array.isArray(annRes?.announcements)
+          ? annRes.announcements
+          : Array.isArray(annRes?.broadcasts)
+          ? annRes.broadcasts
+          : [];
+        setBroadcasts(annList.map((b: any) => mapApiBroadcast(b, studentRecord.batchId)));
+      } else {
+        const [mentorsRes, batchesRes] = await Promise.all([
+          v2Api.listMentors(),
+          v2Api.listBatches(),
+        ]);
+        const mappedMentors = (mentorsRes.mentors || []).map(mapApiMentor);
+        const mappedBatches = (batchesRes.batches || []).map(mapApiBatch);
+        setMentors(mappedMentors);
+        setBatches(mappedBatches);
+        if (mappedMentors[0]) setActiveMentorId(role === "mentor" ? user.id : mappedMentors[0].id);
+
+        // Fetch rosters for up to 10 active batches in parallel
+        const targetBatches = mappedBatches.slice(0, 10);
+        const rosterResults = await Promise.all(
+          targetBatches.map(async (batch) => {
+            try {
+              const res = await v2Api.getBatchStudents(batch.id);
+              return (res.students || []).map((s: any) => mapApiStudent(s, batch.id));
+            } catch {
+              return [];
+            }
+          })
+        );
+        const allStudents = rosterResults.flat();
+        setStudents(allStudents);
+        if (allStudents[0]) setActiveStudentId(allStudents[0].id);
+      }
+    } catch (err: any) {
+      setApiError(err?.message || "Failed to load data from backend API.");
+    } finally {
+      setDataLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (USE_MOCK_DATA) return;
+    const token = getStoredToken();
+    if (!token) {
+      setAuthLoading(false);
+      return;
+    }
+    let cancelled = false;
+    v2Api
+      .me()
+      .then((user) => {
+        if (cancelled) return;
+        setAuthUser(user);
+        setPersona(user.isImpersonation ? "student" : roleToPersona(user.role));
+        if (user.isImpersonation) {
+          setMasqueradeStudentId(user.id);
+        }
+        return loadLiveData(user);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setStoredToken(null);
+        setAuthUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loadLiveData]);
+
+  const handleLoginSuccess = (user: AuthUser, token: string) => {
+    setStoredToken(token);
+    setAuthUser(user);
+    setPersona(roleToPersona(user.role));
+    setApiError(null);
+    void loadLiveData(user);
+  };
+
+  const logout = () => {
+    setStoredToken(null);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem(ADMIN_BACKUP_TOKEN_KEY);
+    }
+    setAuthUser(null);
+    setMasqueradeStudentId(null);
+    setMentors([]);
+    setBatches([]);
+    setStudents([]);
+    setMessages([]);
+    setBroadcasts([]);
+    setApiError(null);
+  };
+
+  const refreshLiveData = async () => {
+    if (authUser) {
+      await loadLiveData(authUser);
+    }
+  };
 
   const startMasquerade = (studentId: string) => {
-    setMasqueradeStudentId(studentId);
-    setActiveStudentId(studentId);
-    setPersona("student");
+    if (USE_MOCK_DATA) {
+      setMasqueradeStudentId(studentId);
+      setActiveStudentId(studentId);
+      setPersona("student");
+      return;
+    }
+    const currentToken = getStoredToken();
+    if (currentToken && typeof window !== "undefined") {
+      localStorage.setItem(ADMIN_BACKUP_TOKEN_KEY, currentToken);
+    }
+    v2Api
+      .impersonateStudent(studentId)
+      .then((res) => {
+        const nextToken = res.token || res.accessToken;
+        if (nextToken) {
+          setStoredToken(nextToken);
+          setMasqueradeStudentId(studentId);
+          setActiveStudentId(studentId);
+          setPersona("student");
+          void v2Api.me().then((u) => {
+            setAuthUser(u);
+            void loadLiveData(u);
+          });
+        }
+      })
+      .catch((err: any) => {
+        setApiError(err?.message || "Failed to start masquerade session.");
+      });
   };
 
   const exitMasquerade = () => {
+    if (USE_MOCK_DATA) {
+      setMasqueradeStudentId(null);
+      setPersona("admin");
+      return;
+    }
+    v2Api.stopImpersonation().catch(() => {});
+    const backup =
+      typeof window !== "undefined" ? localStorage.getItem(ADMIN_BACKUP_TOKEN_KEY) : null;
+    if (backup) {
+      setStoredToken(backup);
+      localStorage.removeItem(ADMIN_BACKUP_TOKEN_KEY);
+    }
     setMasqueradeStudentId(null);
     setPersona("admin");
+    void v2Api
+      .me()
+      .then((u) => {
+        setAuthUser(u);
+        void loadLiveData(u);
+      })
+      .catch(() => logout());
   };
 
   const addMentor = (input: { name: string; email: string; phone: string; specialization: string }): Mentor => {
+    const tempId = `mnt_${Date.now()}`;
     const created: Mentor = {
-      id: `mnt_${Date.now()}`,
+      id: tempId,
       name: input.name.trim(),
       email: input.email.trim(),
       phone: input.phone.trim(),
@@ -353,24 +565,64 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       joinedAt: new Date().toISOString().slice(0, 10),
     };
     setMentors((prev) => [created, ...prev]);
+    if (!USE_MOCK_DATA) {
+      v2Api
+        .createMentor(input)
+        .then((res) => {
+          const mapped = mapApiMentor(res.mentor);
+          setMentors((prev) => prev.map((m) => (m.id === tempId ? mapped : m)));
+        })
+        .catch((err: any) => {
+          setMentors((prev) => prev.filter((m) => m.id !== tempId));
+          setApiError(err?.message || "Failed to create mentor.");
+        });
+    }
     return created;
   };
 
   const removeMentor = (mentorId: string) => {
     setBatches((prev) => prev.map((b) => (b.mentorId === mentorId ? { ...b, mentorId: null } : b)));
     setMentors((prev) => prev.filter((m) => m.id !== mentorId));
+    if (!USE_MOCK_DATA) {
+      v2Api.deleteMentor(mentorId).catch((err: any) => {
+        setApiError(err?.message || "Failed to remove mentor.");
+        if (authUser) void loadLiveData(authUser);
+      });
+    }
   };
 
   const assignBatchToMentor = (batchId: string, mentorId: string) => {
     setBatches((prev) => prev.map((b) => (b.id === batchId ? { ...b, mentorId } : b)));
+    if (!USE_MOCK_DATA) {
+      v2Api.assignBatchToMentor(mentorId, batchId).catch((err: any) => {
+        setApiError(err?.message || "Failed to assign batch to mentor.");
+        if (authUser) void loadLiveData(authUser);
+      });
+    }
   };
 
   const unassignBatchFromMentor = (batchId: string) => {
+    const previousMentorId = batches.find((b) => b.id === batchId)?.mentorId;
     setBatches((prev) => prev.map((b) => (b.id === batchId ? { ...b, mentorId: null } : b)));
+    if (!USE_MOCK_DATA && previousMentorId) {
+      v2Api.unassignBatchFromMentor(previousMentorId, batchId).catch((err: any) => {
+        setApiError(err?.message || "Failed to unassign batch.");
+        if (authUser) void loadLiveData(authUser);
+      });
+    }
   };
 
   const transferBatchBetweenMentors = (batchId: string, toMentorId: string) => {
+    const fromMentorId = batches.find((b) => b.id === batchId)?.mentorId;
     setBatches((prev) => prev.map((b) => (b.id === batchId ? { ...b, mentorId: toMentorId } : b)));
+    if (!USE_MOCK_DATA && fromMentorId) {
+      v2Api
+        .transferBatchBetweenMentors(fromMentorId, batchId, toMentorId)
+        .catch((err: any) => {
+          setApiError(err?.message || "Failed to transfer batch.");
+          if (authUser) void loadLiveData(authUser);
+        });
+    }
   };
 
   const addBatch = (input: {
@@ -533,8 +785,8 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   ) => {
     const senderName =
       senderRole === "mentor"
-        ? mentors.find((m) => m.id === activeMentorId)?.name || "Mentor"
-        : students.find((s) => s.id === studentId)?.name || "Student";
+        ? authUser?.name || mentors.find((m) => m.id === activeMentorId)?.name || "Mentor"
+        : authUser?.name || students.find((s) => s.id === studentId)?.name || "Student";
     const created: ChatMessage = {
       id: `msg_${Date.now()}`,
       batchId,
@@ -546,6 +798,15 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       sentAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
     setMessages((prev) => [...prev, created]);
+    if (!USE_MOCK_DATA) {
+      const req =
+        senderRole === "student"
+          ? v2Api.sendStudentChat({ text: text.trim(), attachmentLabel })
+          : v2Api.sendBatchMessage(batchId, studentId, { text: text.trim(), attachmentLabel });
+      req.catch((err: any) => {
+        setApiError(err?.message || "Failed to send message.");
+      });
+    }
   };
 
   const createBroadcast = (
@@ -665,6 +926,16 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         masqueradeStudentId,
         startMasquerade,
         exitMasquerade,
+        isMockMode: USE_MOCK_DATA,
+        apiBaseUrl: API_BASE,
+        authUser,
+        authLoading,
+        dataLoading,
+        apiError,
+        clearApiError,
+        handleLoginSuccess,
+        logout,
+        refreshLiveData,
         mentors,
         batches,
         students,

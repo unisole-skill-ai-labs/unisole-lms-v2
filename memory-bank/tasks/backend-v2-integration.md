@@ -10,5 +10,9 @@
   - `src/tests/v2-contract.test.ts` verifying route mounts and RBAC/impersonation guards.
 - `unisole-lms-v2`:
   - `docs/contracts/backend-summary.md` & `AGENTS.md` updated with verified FK/module gotchas.
-  - `src/lib/v2Api.ts` typed API client ready for `VITE_USE_MOCK=false`.
+  - `src/lib/v2Api.ts` expanded with auth, mentors, batches, students, inbox, broadcasts, student portal, and masquerade (`{ userId }` payload fix for `POST /api/auth/impersonate`).
+  - `src/lib/v2Mappers.ts` maps live backend responses to UI types.
+  - `src/pages/auth/LoginScreen.tsx` added (Admin Login + Mentor/Student OTP).
+  - `src/data/mockDb.tsx` wired to live `v2Api` behind `VITE_USE_MOCK=false`, with masquerade token backup/restore and optimistic mutations.
+  - `src/App.tsx` gates routes behind `LoginScreen` in live mode; `AppShell.tsx` shows Live API badge, Refresh, Sign out, and dismissible API error banner.
 

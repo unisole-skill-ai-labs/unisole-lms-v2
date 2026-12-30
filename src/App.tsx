@@ -1,7 +1,8 @@
 import React from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
-import { LmsStoreProvider } from "@/data/mockDb";
+import { LmsStoreProvider, useLmsStore } from "@/data/mockDb";
+import { LoginScreen } from "@/pages/auth/LoginScreen";
 import { AdminDashboardScreen } from "@/pages/admin/AdminDashboardScreen";
 import {
   AddMentorScreen,
@@ -104,8 +105,22 @@ import {
   TelegramVerificationScreen,
 } from "@/pages/student/StudentPortalMiscScreens";
 
-export const App: React.FC = () => (
-  <LmsStoreProvider>
+const AppRoutes: React.FC = () => {
+  const { isMockMode, authUser, authLoading, handleLoginSuccess } = useLmsStore();
+
+  if (!isMockMode && authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600">
+        Connecting to Unisole Engine API...
+      </div>
+    );
+  }
+
+  if (!isMockMode && !authUser) {
+    return <LoginScreen onSuccess={handleLoginSuccess} />;
+  }
+
+  return (
     <BrowserRouter>
       <Routes>
         <Route element={<AppShell />}>
@@ -197,6 +212,12 @@ export const App: React.FC = () => (
         </Route>
       </Routes>
     </BrowserRouter>
+  );
+};
+
+export const App: React.FC = () => (
+  <LmsStoreProvider>
+    <AppRoutes />
   </LmsStoreProvider>
 );
 

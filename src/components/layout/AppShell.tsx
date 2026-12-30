@@ -10,9 +10,11 @@ import {
   LogOut,
   MessageSquare,
   Radio,
+  RefreshCw,
   ShieldCheck,
   UserCheck,
   Users,
+  X,
 } from "lucide-react";
 import { useLmsStore } from "@/data/mockDb";
 import type { PersonaRole } from "@/types/lms";
@@ -34,6 +36,14 @@ export const AppShell: React.FC = () => {
     mentors,
     activeMentorId,
     activeStudentId,
+    isMockMode,
+    apiBaseUrl,
+    authUser,
+    dataLoading,
+    apiError,
+    clearApiError,
+    logout,
+    refreshLiveData,
   } = useLmsStore();
   const navigate = useNavigate();
   const location = useLocation();
@@ -194,11 +204,55 @@ export const AppShell: React.FC = () => {
             </span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-              Local Mock Mode
-            </span>
+            {isMockMode ? (
+              <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                Local Mock Mode
+              </span>
+            ) : (
+              <>
+                <span
+                  title={apiBaseUrl}
+                  className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-700"
+                >
+                  Live API
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void refreshLiveData()}
+                  disabled={dataLoading}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3 w-3 ${dataLoading ? "animate-spin" : ""}`} />
+                  Refresh
+                </button>
+                {authUser && (
+                  <button
+                    type="button"
+                    onClick={logout}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                  >
+                    <LogOut className="h-3 w-3" />
+                    Sign out
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </header>
+
+        {apiError && (
+          <div className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 sm:px-6">
+            <span>{apiError}</span>
+            <button
+              type="button"
+              onClick={clearApiError}
+              className="rounded p-0.5 hover:bg-red-100"
+              aria-label="Dismiss error"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           <Outlet />
