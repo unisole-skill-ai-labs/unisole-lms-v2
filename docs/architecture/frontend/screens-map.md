@@ -1,0 +1,125 @@
+# Frontend Screen Map — Unisole LMS v2
+
+Synced from live tldraw board [`Sys Design`](https://www.tldraw.com/f/BGtTkxjvn7t2CHXpugLGk) (`703` shapes, `2026-12-30`).
+
+## High-Level Flow (Mermaid)
+
+```mermaid
+flowchart LR
+  AdminDash["Admin Dashboard Screen"]
+  AdminDash --> MentorMgmt["Mentor Management Screen"]
+  AdminDash --> Batches["Batches Screen"]
+
+  MentorMgmt --> MentorDetails["Mentor Details Screen"]
+  MentorDetails --> MentorPerf["Mentor Performance"]
+  MentorPerf --> StudentRating["Student Rating"]
+  MentorPerf --> AIRating["AI Rating (from Transcripts)"]
+  MentorDetails --> MentorCRUD["Add / Remove Mentor & Assign / Unassign / Transfer Batch"]
+  MentorDetails --> MentorViews["Batches List / Attendance / Students Breakdown"]
+
+  Batches --> BatchInfo["Batch Info Screen"]
+  BatchInfo --> BatchPerf["Batch Performance / Transfer / Remove Batch"]
+  BatchInfo --> BatchStudents["Add / Remove / List Students"]
+  BatchStudents --> StudentProfile["Student Profile Screen"]
+  StudentProfile -. "Masquerade Learner" .-> StudentDash
+
+  BatchInfo --> BatchLectures["Lectures List / Schedule / Details / Transcripts"]
+  BatchInfo --> BatchMaterial["Study Material List / Upload"]
+  BatchInfo --> BatchAssign["Assignments List / Create / Details / Submissions / Review / Revision"]
+  BatchInfo --> BatchLog["Logbooks List / Mentor View / Daily Logs / Review / Revision"]
+  BatchInfo --> BatchInbox["Inbox -> Students List -> Unified Student Message"]
+  BatchInfo --> BatchBcast["Broadcasts -> Broadcast List -> Details / Create / Telegram List"]
+
+  StudentDash["Student Dashboard Screen"]
+  StudentDash --> StLec["Lectures / Details / Transcript / Rate Mentor"]
+  StudentDash --> StMat["Study Material / Viewer"]
+  StudentDash --> StAsg["Assignments / Details / Submit"]
+  StudentDash --> StLog["Logbook Overview / Create-Edit / Details"]
+  StudentDash --> StPerf["Performance & Attendance / History"]
+  StudentDash --> StChat["Mentor Chat & Announcements"]
+  StudentDash --> StProf["Profile & Settings / Telegram Verification"]
+```
+
+## Canonical Screen Inventory (72 Named Screens)
+
+### Admin Root (1)
+- Admin Dashboard Screen
+
+### Mentor Management Branch (13)
+- Mentor Management Screen
+- Mentor Details Screen
+- Mentor Performance Screen
+- Mentor Student Rating Screen
+- Mentor AI Rating Screen
+- Mentor Batches List Screen
+- Mentor Attendance Screen
+- Students per Mentor Breakdown Screen
+- Add Mentor Screen
+- Remove Mentor Screen
+- Assign Batch to Mentor Screen
+- Unassign Batch from Mentor Screen
+- Transfer Batch Between Mentors Screen
+
+### Batches & Batch Operations Branch (38)
+- Batches Screen
+- Batch Info Screen
+- Batch Performance Screen
+- Add Batch Screen
+- Remove Batch Screen
+- Transfer Batch Screen
+- Add Student to Batch Screen
+- Remove Student from Batch Screen
+- Batch Students List Screen
+- Student Profile Screen *(contains `masquarde leraner` action → `Student Dashboard Screen`)*
+- Batch Attendance Details Screen
+- Batch Student Performance Screen
+- Batch Lectures List Screen
+- Lecture Details Screen
+- Schedule New Lecture Screen
+- Batch Class Transcripts Screen
+- Full Transcript Viewer Screen
+- Study Material List Screen
+- Upload Study Material Screen
+- Assignments List Screen
+- Create New Assignment Screen
+- Assignment Details Screen
+- Assignment Submissions List Screen
+- Student Assignment Review Screen
+- Assignment Revision Note Screen
+- Logbooks List Screen
+- Student Logbook Screen (Mentor View)
+- Daily Logs List Screen
+- Daily Log Entry Review Screen
+- Log Entry Revision Note Screen
+- Inbox Screen
+- Students List Screen
+- Student Message Screen
+- Broadcasts Screen
+- Broadcast List Screen
+- Create New Broadcast Screen
+- Broadcast Details Screen
+- Telegram Verification List Screen
+
+### Student / Learner Portal Branch (20)
+- Student Dashboard Screen
+- Student Lectures List Screen
+- Student Lecture Details Screen
+- Student Class Transcript Screen
+- Rate Mentor / Session Screen
+- Student Study Material List Screen
+- Material Viewer / Download Screen
+- Student Assignments List Screen
+- Student Assignment Details Screen
+- Submit Assignment Screen
+- Student Logbook Overview Screen
+- Create / Edit Daily Log Screen
+- Student Log Entry Details Screen
+- Student Performance & Attendance Screen
+- Student Attendance History Screen
+- Student Mentor Chat Screen
+- Student Announcements List Screen
+- Announcement Details Screen
+- Student Profile & Settings Screen
+- Telegram Verification Screen
+
+> When renaming, adding, or removing any screen in code, update **this file** and the diagram above in the same PR.

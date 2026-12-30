@@ -1,0 +1,110 @@
+name: Consume Backend Contract Sync
+
+on:
+  repository_dispatch:
+    types: [backend-contract-updated]
+  workflow_dispatch:
+    inputs:
+      backend_sha:
+        description: "Backend commit SHA to sync (defaults to main)"
+        required: false
+        default: "main"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-backend-contract:
+    name: Pull Backend Contract & Open Auto-PR
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch OpenAPI Spec & Backend Summary from Backend Repo
+        env:
+          GH_TOKEN: ${{ secrets.CROSS_REPO_PAT }}
+          BACKEND_REPO: ${{ vars.BACKEND_REPO }}
+          REF: ${{ github.event.client_payload.commit_sha || github.event.inputs.backend_sha || 'main' }}
+        run: |
+          if [ -z "$BACKEND_REPO" ]; then
+            echo "::error::Set repository variable BACKEND_REPO (e.g., your-org/unisole-backend)."
+            exit 1
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Set repository secret CROSS_REPO_PAT with read access to $BACKEND_REPO."
+            exit 1
+          fi
+
+          mkdir -p docs/contracts
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/${BACKEND_REPO}/contents/docs/contracts/openapi.yaml?ref=${REF}" \
+            > docs/contracts/openapi.yaml
+
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/${BACKEND_REPO}/contents/docs/contracts/backend-summary.md?ref=${REF}" \
+            > docs/contracts/backend-summary.md
+
+          RESOLVED_SHA=$(gh api "repos/${BACKEND_REPO}/commits/${REF}" --jq '.sha')
+          SHORT_SHA="${RESOLVED_SHA:0:7}"
+          SYNCED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+          cat > docs/contracts/sync-status.json <<EOF
+          {
+            "backendRepo": "${BACKEND_REPO}",
+            "branch": "main",
+            "commitSha": "${RESOLVED_SHA}",
+            "syncedAt": "${SYNCED_AT}",
+            "files": {
+              "openapi": "docs/contracts/openapi.yaml",
+              "summary": "docs/contracts/backend-summary.md"
+            },
+            "status": "synced"
+          }
+          EOF
+
+          # Stamp AGENTS.md Active Backend Contract block safely
+          python3 - "$BACKEND_REPO" "$SHORT_SHA" "$SYNCED_AT" <<'PY'
+          import re, sys, pathlib
+          repo, sha, ts = sys.argv[1], sys.argv[2], sys.argv[3]
+          p = pathlib.Path("AGENTS.md")
+          text = p.read_text(encoding="utf-8")
+          block = (
+              "<!-- BACKEND_CONTRACT_SYNC:START -->\n"
+              f"- **Source Repo:** `{repo}`\n"
+              f"- **Synced Commit:** `{sha}`\n"
+              f"- **Last Synced:** `{ts}`\n"
+              "- **Contract Files:** `docs/contracts/openapi.yaml` · `docs/contracts/backend-summary.md` · `docs/contracts/sync-status.json`\n"
+              "<!-- BACKEND_CONTRACT_SYNC:END -->"
+          )
+          updated = re.sub(
+              r"<!-- BACKEND_CONTRACT_SYNC:START -->.*?<!-- BACKEND_CONTRACT_SYNC:END -->",
+              block,
+              text,
+              flags=re.S,
+          )
+          p.write_text(updated, encoding="utf-8")
+          PY
+
+      # Uncomment once frontend OpenAPI client generator is configured:
+      # - name: Regenerate API Client Types
+      #   run: pnpm install --frozen-lockfile && pnpm run generate:api
+
+      - name: Open Auto-PR with Updated Contract & AI Context
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: automated/backend-contract-sync
+          delete-branch: true
+          commit-message: "chore(context): sync backend API contract & AGENTS.md"
+          title: "chore(context): Automated Backend Contract & AI Context Sync"
+          labels: automated-sync
+          body: |
+            Automated sync triggered by `backend-contract-updated` from the existing backend repository.
+
+            - Updated `docs/contracts/openapi.yaml`
+            - Updated `docs/contracts/backend-summary.md`
+            - Updated `docs/contracts/sync-status.json`
+            - Refreshed `## Active Backend Contract` pointer in `AGENTS.md`
+
+            Review the diff before merging so all frontend AI agents immediately work against the latest backend contract.

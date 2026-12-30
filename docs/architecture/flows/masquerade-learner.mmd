@@ -1,0 +1,17 @@
+sequenceDiagram
+  autonumber
+  actor Admin
+  participant Web as Web App
+  participant API as Backend API
+  participant Audit as Audit Log
+
+  Admin->>Web: Click "Masquerade Learner" on Student Profile Screen
+  Web->>API: POST /impersonate (studentId)
+  API->>API: Verify Admin RBAC permission
+  API->>Audit: Log actorId, targetStudentId, startedAt
+  API-->>Web: Scoped impersonation token (sensitive actions disabled)
+  Web->>Web: Render Student Dashboard Screen + Exit Masquerade banner
+  Admin->>Web: Click "Exit Masquerade"
+  Web->>API: POST /impersonate/stop
+  API->>Audit: Log endedAt
+  Web-->>Admin: Return to Admin / Student Profile Screen

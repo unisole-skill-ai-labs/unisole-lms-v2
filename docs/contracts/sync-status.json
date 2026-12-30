@@ -1,0 +1,11 @@
+{
+  "backendRepo": "TBD (e.g. unisole-skill-ai-labs/<existing-backend-repo>)",
+  "branch": "main",
+  "commitSha": "uninitialized",
+  "syncedAt": null,
+  "files": {
+    "openapi": "docs/contracts/openapi.yaml",
+    "summary": "docs/contracts/backend-summary.md"
+  },
+  "status": "pending-first-sync"
+}

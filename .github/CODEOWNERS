@@ -1,0 +1,10 @@
+# Replace @unisole/* handles with real GitHub teams/usernames once remote repo is created.
+/AGENTS.md                   @unisole/tech-leads
+/CLAUDE.md                   @unisole/tech-leads
+/GEMINI.md                   @unisole/tech-leads
+/.github/CODEOWNERS          @unisole/tech-leads
+/.github/workflows/          @unisole/tech-leads
+/docs/adr/                   @unisole/tech-leads
+/docs/architecture/          @unisole/tech-leads
+/docs/contracts/             @unisole/tech-leads @unisole/backend-leads
+/scripts/check-context-sync* @unisole/tech-leads

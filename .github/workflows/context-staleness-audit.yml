@@ -1,0 +1,41 @@
+name: Context Staleness Audit
+
+on:
+  schedule:
+    # Runs every Monday at 09:00 IST (03:30 UTC)
+    - cron: "30 3 * * 1"
+  workflow_dispatch:
+
+jobs:
+  audit-staleness:
+    name: Audit Stale Task Notes & Backend Sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check for stale task files (>14 days) and uninitialized backend sync
+        run: |
+          NOW=$(date +%s)
+          STALE_FOUND=0
+
+          for f in memory-bank/tasks/*.md; do
+            [ -e "$f" ] || continue
+            [ "$(basename "$f")" = "README.md" ] && continue
+            LAST_TS=$(git log -1 --format="%ct" -- "$f")
+            AGE_DAYS=$(( (NOW - LAST_TS) / 86400 ))
+            if [ "$AGE_DAYS" -gt 14 ]; then
+              echo "::warning file=${f}::Task context file untouched for ${AGE_DAYS} days. Archive or fold into systemPatterns.md/ADR."
+              STALE_FOUND=1
+            fi
+          done
+
+          SYNC_STATUS=$(python3 -c "import json; d=json.load(open('docs/contracts/sync-status.json')); print(d.get('status','unknown'), d.get('syncedAt') or 'never')")
+          echo "Backend contract sync status: $SYNC_STATUS"
+          if echo "$SYNC_STATUS" | grep -q "pending-first-sync"; then
+            echo "::warning::Backend contract has not been synced yet. Configure BACKEND_REPO + CROSS_REPO_PAT and publish from backend repo."
+          fi
+
+          if [ "$STALE_FOUND" -eq 0 ]; then
+            echo "No stale task files found."
+          fi

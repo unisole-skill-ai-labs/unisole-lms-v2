@@ -1,0 +1,70 @@
+name: Context & Architecture Guard
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  check-agents-budget:
+    name: Enforce AGENTS.md Instruction Budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify root AGENTS.md <= 100 lines & <= 24KB
+        run: |
+          LINES=$(wc -l < AGENTS.md)
+          BYTES=$(wc -c < AGENTS.md)
+          echo "AGENTS.md: ${LINES} lines, ${BYTES} bytes"
+          if [ "$LINES" -gt 100 ]; then
+            echo "::error::Root AGENTS.md exceeds 100 lines (${LINES}). Move detail into memory-bank/ or docs/."
+            exit 1
+          fi
+          if [ "$BYTES" -gt 24000 ]; then
+            echo "::error::Root AGENTS.md exceeds 24,000 bytes (${BYTES})."
+            exit 1
+          fi
+
+  check-live-context-sync:
+    name: Enforce Always-Alive Context & Architecture
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require context/architecture update on every code PR
+        env:
+          HAS_SKIP_CONTEXT: ${{ contains(github.event.pull_request.labels.*.name, 'skip-context') }}
+          HAS_SKIP_ARCH: ${{ contains(github.event.pull_request.labels.*.name, 'skip-arch') }}
+        run: |
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          CHANGED=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          # Treat changes under src/, app/, pages/, components/, lib/, packages/ as code changes
+          CODE_CHANGED=$(echo "$CHANGED" | grep -E '^(src|app|pages|components|lib|packages)/' || true)
+          CONTEXT_CHANGED=$(echo "$CHANGED" | grep -E '^(memory-bank/|AGENTS\.md$|docs/(adr|architecture|contracts)/)' || true)
+          ARCH_CHANGED=$(echo "$CHANGED" | grep -E '^docs/(architecture|adr)/' || true)
+
+          if [ -n "$CODE_CHANGED" ]; then
+            if [ -z "$CONTEXT_CHANGED" ] && [ "$HAS_SKIP_CONTEXT" != "true" ]; then
+              echo "::error::Code changed without updating AI context (memory-bank/tasks/*, AGENTS.md, or docs/). Update context in this PR or apply 'skip-context' with justification."
+              exit 1
+            fi
+            if [ -z "$ARCH_CHANGED" ] && [ "$HAS_SKIP_ARCH" != "true" ]; then
+              echo "::error::Code changed without updating docs/architecture/ or docs/adr/. Update diagrams/docs in this PR or apply 'skip-arch' with justification."
+              exit 1
+            fi
+          fi
+          echo "Live context & architecture guard passed."
+
+  # Uncomment once frontend stack & OpenAPI codegen are configured:
+  # check-api-contract-drift:
+  #   name: Verify Generated API Client Matches docs/contracts/openapi.yaml
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - run: pnpm install --frozen-lockfile && pnpm run generate:api
+  #     - run: git diff --exit-code || (echo "::error::Generated API client types are stale. Run pnpm run generate:api and commit." && exit 1)
