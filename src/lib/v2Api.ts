@@ -172,6 +172,8 @@ export const v2Api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  getBatchTelegramList: (batchId: string) =>
+    request<{ students: any[] }>(`/api/v2/batches/${batchId}/broadcasts/telegram`),
 
   // Student Portal
   getStudentDashboard: () => request<any>("/api/v2/student/dashboard"),
