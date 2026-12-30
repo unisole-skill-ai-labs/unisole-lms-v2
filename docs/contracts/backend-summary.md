@@ -29,7 +29,7 @@
 ## Discovered Breakage Risks & Gotchas (Verified)
 1. **`mentorId` Foreign Key:** `internship_batches.mentor_id` references `users.id` (NOT `mentors.id`). Always pass `users.id` as `:mentorId`.
 2. **Assignment Submissions FK:** `lesson_assignment_submissions.assignment_id` references `lessons.id` (NOT `course_assignments.id`).
-3. **Batch Roster Shape:** `batchesService.getRoster(batchId)` returns `{ batch, members }`, not a raw array.
+3. **Wrapped Service Return Shapes:** `batchesService.getRoster()` returns `{ batch, members }`, `batchesService.listBatches()` / `listMyBatches()` return `{ batches }`, and `logbookService.listStudentEntries()` / `listReviewEntries()` return `{ entries }` — `/api/v2/*` unwraps them so responses are flat arrays.
 4. **Telegram Module Boundary:** `@unisole/telegram-bot` is an isolated module (`ENABLED_MODULES`); `/broadcasts/telegram` falls back safely when disabled.
 5. **Masquerade Guard:** `POST /api/v2/student/logbook`, `/lectures/:id/rate`, and `/chat` enforce `blockDuringImpersonation` (`403 IMPERSONATION_ACTION_BLOCKED`).
 
