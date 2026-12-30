@@ -1,0 +1,249 @@
+import React, { useState } from "react";
+import { ChevronRight, Plus, Radio, ShieldCheck } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { BackLink, EntityNavCard, PageHeader, StatusBadge } from "@/components/ui/Primitives";
+import { useLmsStore } from "@/data/mockDb";
+import type { Broadcast } from "@/types/lms";
+
+export const BroadcastsScreen: React.FC = () => {
+  const { batchId } = useParams<{ batchId: string }>();
+  const { batches, broadcasts, students } = useLmsStore();
+  const batch = batches.find((b) => b.id === batchId);
+  if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
+
+  const batchBroadcasts = broadcasts.filter((b) => b.batchId === batch.id);
+  const batchStudents = students.filter((s) => s.batchId === batch.id);
+  const verifiedCount = batchStudents.filter((s) => s.telegramVerified).length;
+
+  return (
+    <div className="space-y-6">
+      <BackLink to={`/batches/${batch.id}`} label={`Back to ${batch.name}`} />
+      <PageHeader
+        title="Broadcasts"
+        subtitle={`${batch.name} · Announcements & Telegram delivery status`}
+        actions={
+          <Link
+            to={`/batches/${batch.id}/broadcasts/new`}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            Create New Broadcast
+          </Link>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <EntityNavCard
+          to={`/batches/${batch.id}/broadcasts/list`}
+          title="Broadcast List"
+          description="Browse all sent broadcasts and open delivery details."
+          meta={`${batchBroadcasts.length} broadcast(s)`}
+          icon={<Radio className="h-5 w-5" />}
+          accent="orange"
+        />
+        <EntityNavCard
+          to={`/batches/${batch.id}/broadcasts/telegram`}
+          title="Telegram Verification List"
+          description="Check which students have linked Telegram for instant alerts."
+          meta={`${verifiedCount}/${batchStudents.length} verified`}
+          icon={<ShieldCheck className="h-5 w-5" />}
+          accent="green"
+        />
+      </div>
+    </div>
+  );
+};
+
+export const BroadcastListScreen: React.FC = () => {
+  const { batchId } = useParams<{ batchId: string }>();
+  const { batches, broadcasts } = useLmsStore();
+  const batch = batches.find((b) => b.id === batchId);
+  if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
+
+  const list = broadcasts.filter((b) => b.batchId === batch.id);
+
+  return (
+    <div className="space-y-6">
+      <BackLink to={`/batches/${batch.id}/broadcasts`} label="Back to Broadcasts" />
+      <PageHeader
+        title="Broadcast List"
+        subtitle={`${batch.name} · ${list.length} sent broadcasts`}
+        actions={
+          <Link
+            to={`/batches/${batch.id}/broadcasts/new`}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            <Plus className="h-4 w-4" />
+            Create New Broadcast
+          </Link>
+        }
+      />
+
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
+        {list.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">No broadcasts sent yet.</div>
+        ) : (
+          list.map((bc) => (
+            <Link
+              key={bc.id}
+              to={`/batches/${batch.id}/broadcasts/${bc.id}`}
+              className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
+            >
+              <div>
+                <p className="text-sm font-semibold text-slate-900">{bc.title}</p>
+                <p className="text-xs text-slate-500">
+                  {bc.sentAt} · {bc.sentBy} · {bc.deliveredCount} learners
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <StatusBadge label={bc.channel} tone="info" />
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              </div>
+            </Link>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const CreateNewBroadcastScreen: React.FC = () => {
+  const { batchId } = useParams<{ batchId: string }>();
+  const { batches, createBroadcast } = useLmsStore();
+  const navigate = useNavigate();
+  const batch = batches.find((b) => b.id === batchId);
+
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
+  const [channel, setChannel] = useState<Broadcast["channel"]>("In-App + Telegram");
+
+  if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
+
+  return (
+    <div className="max-w-xl space-y-6">
+      <BackLink to={`/batches/${batch.id}/broadcasts/list`} label="Back to Broadcast List" />
+      <PageHeader title="Create New Broadcast" subtitle={`Send an announcement to ${batch.name}.`} />
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!title.trim() || !message.trim()) return;
+          const created = createBroadcast(batch.id, { title, message, channel });
+          navigate(`/batches/${batch.id}/broadcasts/${created.id}`);
+        }}
+        className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+      >
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Title *</label>
+          <input
+            type="text"
+            required
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Tomorrow's Live Class Timing Update"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Delivery Channel</label>
+          <select
+            value={channel}
+            onChange={(e) => setChannel(e.target.value as Broadcast["channel"])}
+            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm"
+          >
+            <option value="In-App + Telegram">In-App + Telegram</option>
+            <option value="In-App Only">In-App Only</option>
+          </select>
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Message *</label>
+          <textarea
+            rows={4}
+            required
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            placeholder="Write a clear announcement..."
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+          />
+        </div>
+        <div className="flex items-center justify-end gap-2.5 pt-2">
+          <Link
+            to={`/batches/${batch.id}/broadcasts/list`}
+            className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700"
+          >
+            Cancel
+          </Link>
+          <button
+            type="submit"
+            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            Send Broadcast
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+export const BroadcastDetailsScreen: React.FC = () => {
+  const { batchId, broadcastId } = useParams<{ batchId: string; broadcastId: string }>();
+  const { batches, broadcasts } = useLmsStore();
+  const batch = batches.find((b) => b.id === batchId);
+  const bc = broadcasts.find((b) => b.id === broadcastId);
+
+  if (!batch || !bc) {
+    return <BackLink to={`/batches/${batchId || ""}/broadcasts/list`} label="Back to Broadcast List" />;
+  }
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      <BackLink to={`/batches/${batch.id}/broadcasts/list`} label="Back to Broadcast List" />
+      <PageHeader
+        title={bc.title}
+        subtitle={`Sent by ${bc.sentBy} on ${bc.sentAt} · ${bc.deliveredCount} learners`}
+        actions={<StatusBadge label={bc.channel} tone="info" />}
+      />
+
+      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <p className="text-sm leading-relaxed text-slate-700">{bc.message}</p>
+      </div>
+    </div>
+  );
+};
+
+export const TelegramVerificationListScreen: React.FC = () => {
+  const { batchId } = useParams<{ batchId: string }>();
+  const { batches, students } = useLmsStore();
+  const batch = batches.find((b) => b.id === batchId);
+  if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
+
+  const list = students.filter((s) => s.batchId === batch.id);
+
+  return (
+    <div className="space-y-6">
+      <BackLink to={`/batches/${batch.id}/broadcasts`} label="Back to Broadcasts" />
+      <PageHeader
+        title="Telegram Verification List"
+        subtitle={`${batch.name} · Learner Telegram link status`}
+      />
+
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
+        {list.map((stu) => (
+          <div key={stu.id} className="flex items-center justify-between px-5 py-4">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">{stu.name}</p>
+              <p className="text-xs text-slate-500">
+                {stu.rollNumber} · {stu.telegramHandle || stu.phone}
+              </p>
+            </div>
+            <StatusBadge
+              label={stu.telegramVerified ? "Verified" : "Not Linked"}
+              tone={stu.telegramVerified ? "success" : "warning"}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+

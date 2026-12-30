@@ -3,8 +3,8 @@
 > **Instruction budget:** Keep under **100 lines**. Enforced by `.github/workflows/architecture-guard.yml`.
 > **Architecture:** **2-Repo Setup** — this repo is the **v2 Frontend**. Backend lives in the **existing backend repo** (reused). Never guess backend endpoints.
 
-## 1. Commands (update once frontend stack is locked)
-- Install / Dev / Test / Lint / Typecheck: `TBD`
+## 1. Commands
+- Install / Dev / Build / Typecheck: `npm install` · `npm run dev` (port `5175`) · `npm run build` · `npm run typecheck`
 - Generate API client types: `TBD` (from `docs/contracts/openapi.yaml`)
 - Local context check: `./scripts/check-context-sync.ps1` (Windows) or `./scripts/check-context-sync.sh`
 
@@ -44,7 +44,9 @@
 
 ## 5. Gotchas (Distilled Lessons)
 - **Single source of truth for mentor↔batch assignment:** Only under `Mentor Management`, never duplicated in `Batches`.
-- **Impersonation / Masquerade:** `Student Profile Screen` → `Masquerade Learner` → `Student Dashboard Screen`. Keep exit banner, disabled destructive actions, and backend audit logs explicit.
+- **Impersonation / Masquerade:** `Student Profile Screen` → `Masquerade Learner` → `Student Dashboard Screen`. Keep exit banner, disabled destructive actions, and backend audit logs explicit (`403 IMPERSONATION_ACTION_BLOCKED`).
+- **`mentorId` vs `users.id`:** `internship_batches.mentor_id` references `users.id` (not `mentors.id`); `/api/v2/mentors` uses `users.id`.
+- **Submissions FK:** `lesson_assignment_submissions.assignment_id` references `lessons.id` (not `course_assignments.id`).
 - **Keep `activeContext.md` conflict-free:** Put branch progress in `memory-bank/tasks/<ticket-slug>.md`, never in `activeContext.md`.
 
 ## 6. Session End Checklist (Every Change — Mandatory)
