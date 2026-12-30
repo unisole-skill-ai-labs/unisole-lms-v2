@@ -319,9 +319,9 @@ interface LmsStoreContextValue {
   assignBatchToMentor: (batchId: string, mentorId: string) => void;
   unassignBatchFromMentor: (batchId: string) => void;
   transferBatchBetweenMentors: (batchId: string, toMentorId: string) => void;
-  addBatch: (input: { name: string; code: string; pathway: string; schedule: string; startDate: string }) => Batch;
-  removeBatch: (batchId: string) => void;
-  updateBatchInfo: (batchId: string, patch: Partial<Pick<Batch, "name" | "schedule" | "status">>) => void;
+  addBatch: (input: { name: string; code: string; pathway: string; schedule: string; startDate: string }) => Promise<Batch>;
+  removeBatch: (batchId: string) => Promise<void>;
+  updateBatchInfo: (batchId: string, patch: Partial<Pick<Batch, "name" | "schedule" | "status">>) => Promise<void>;
   addStudentToBatch: (batchId: string, input: { name: string; phone: string; email: string; rollNumber: string; collegeName: string }) => Student;
   assignExistingStudentsToBatch: (batchId: string, userIds: string[]) => Promise<void>;
   removeStudentFromBatch: (studentId: string) => void;
@@ -626,13 +626,22 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const addBatch = (input: {
+  const addBatch = async (input: {
     name: string;
     code: string;
     pathway: string;
     schedule: string;
     startDate: string;
-  }): Batch => {
+  }): Promise<Batch> => {
+    if (!USE_MOCK_DATA) {
+      const res = await v2Api.createBatch({
+        name: input.name.trim(),
+        scheduleText: input.schedule.trim() || undefined,
+        status: "ACTIVE",
+      });
+      await refreshLiveData();
+      return mapApiBatch(res.batch);
+    }
     const created: Batch = {
       id: `bat_${Date.now()}`,
       name: input.name.trim(),
@@ -649,15 +658,29 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return created;
   };
 
-  const removeBatch = (batchId: string) => {
+  const removeBatch = async (batchId: string) => {
+    if (!USE_MOCK_DATA) {
+      await v2Api.deleteBatch(batchId);
+      await refreshLiveData();
+      return;
+    }
     setBatches((prev) => prev.filter((b) => b.id !== batchId));
     setStudents((prev) => prev.filter((s) => s.batchId !== batchId));
   };
 
-  const updateBatchInfo = (
+  const updateBatchInfo = async (
     batchId: string,
     patch: Partial<Pick<Batch, "name" | "schedule" | "status">>
   ) => {
+    if (!USE_MOCK_DATA) {
+      await v2Api.updateBatch(batchId, {
+        ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.schedule !== undefined ? { scheduleText: patch.schedule } : {}),
+        ...(patch.status !== undefined ? { status: patch.status.toUpperCase() } : {}),
+      });
+      await refreshLiveData();
+      return;
+    }
     setBatches((prev) => prev.map((b) => (b.id === batchId ? { ...b, ...patch } : b)));
   };
 
