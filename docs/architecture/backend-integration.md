@@ -26,7 +26,8 @@ flowchart LR
 ```
 
 ## Integration Rules
-1. **Contract-First:** Any feature needing a new/changed endpoint merges in the **backend repo first** → auto-PR updates `docs/contracts/` here → frontend feature PR builds against generated types.
-2. **Auth & Impersonation (`Masquerade Learner`):** Confirm exact backend impersonation token/actor claims & stop-endpoint inside `docs/contracts/backend-summary.md` before implementing `Student Profile Screen` → `Student Dashboard Screen`.
-3. **Environment Configuration:** Store only `.env.example` keys here (e.g., `VITE_API_BASE_URL` or `NEXT_PUBLIC_API_BASE_URL` — TBD once frontend framework is locked).
+1. **Contract-First & Non-Breaking `/api/v2/*` Facade:** Existing backend repo (`unisole-skill-ai-labs/unisole-engine`) already serves `unisole-admin`, `unisole-lms`, and `unisole-seo` on `/api/admin/*`, `/api/lms/*`, and `/api/auth/*`. Add new v2 endpoints under **`/api/v2/*`** wrapping existing services (`batchesService`, `logbookService`, `authService`, `noticesService`, etc.) so existing apps experience **zero breakage**.
+2. **Auth & Impersonation (`Masquerade Learner`):** Reuse existing `POST /api/auth/impersonate` and `POST /api/auth/impersonate/stop` (RFC 8693 `act` claim + `authAuditLogs` + `blockDuringImpersonation` middleware).
+3. **Environment Configuration:** Store only `.env.example` keys here (`VITE_API_BASE_URL`, `VITE_USE_MOCK=false` when wired).
 4. **No Legacy UI Assumptions:** Reusing the old backend does **not** mean porting old UI screens or NEP-only workflows blindly. Conditionals/programs are still handled intentionally per v2 design.
+5. **Backend Repo Reference:** `unisole-skill-ai-labs/unisole-engine` (branches: `staging` → `production`).

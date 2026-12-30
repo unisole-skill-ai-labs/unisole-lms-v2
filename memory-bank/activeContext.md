@@ -25,15 +25,14 @@
   - Drop-in backend setup kit is ready at `docs/guides/backend-repo-setup.md`.
 
 ## Open Decisions (Need Team Input)
-1. **Exact existing backend repo URL / GitHub org & name** (needed for `BACKEND_REPO` / `FRONTEND_REPO` variables and first contract sync!).
-2. **Frontend tech stack** (framework, state/API client, OpenAPI codegen tool, package manager).
-3. **First backend `openapi.yaml` + `backend-summary.md`** publish from existing backend repo.
+1. **Exact existing backend repo:** `unisole-skill-ai-labs/unisole-engine` (confirmed; audited existing services & routes).
+2. **Frontend tech stack:** Locked via `ADR-0004` (React 18 + TypeScript + Vite + Tailwind + React Router v6).
+3. **First backend `openapi.yaml` + `backend-summary.md`:** To be published from `unisole-engine` alongside additive `/api/v2/*` facade routes.
 4. **Diagram tool final choice** (`Mermaid` + `D2` recommended; optional `Structurizr C4` later).
 5. **Program-conditional feature rules** (deferred until core v2 design is locked).
 6. **Remote GitHub repos & branch protection** (enable required checks `Context & Architecture Guard` + `CODEOWNERS`).
 
 ## Immediate Next Steps
-1. Initialize Git in `C:\unisole\unisole-lms-v2` and push to remote GitHub repo.
-2. Add the starter kit (`docs/guides/backend-repo-setup.md`) to the **existing backend repo** and publish the first `openapi.yaml` + `backend-summary.md`.
-3. Configure `CROSS_REPO_PAT`, `BACKEND_REPO`, and `FRONTEND_REPO` secrets/variables so auto-PR sync goes live.
-4. Lock frontend stack (add `docs/adr/0004-frontend-tech-stack.md`) and wire OpenAPI client generation into CI.
+1. Approve the **Non-Breaking `/api/v2/*` Backend Integration Plan** (reusing existing `unisole-engine` services + adding only missing tables/endpoints: `batch_messages`, `mentor_ratings`, `/api/v2/*` router).
+2. Publish `openapi.yaml` + `backend-summary.md` from `unisole-engine` → `unisole-lms-v2/docs/contracts/`.
+3. Wire `unisole-lms-v2` API client phase-by-phase behind `VITE_USE_MOCK` toggle (Auth/Masquerade → Mentors → Batches/Students → Lectures/Materials → Assignments/Logbooks → Inbox/Broadcasts → Student Portal).

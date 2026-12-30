@@ -44,7 +44,9 @@
 
 ## 5. Gotchas (Distilled Lessons)
 - **Single source of truth for mentor↔batch assignment:** Only under `Mentor Management`, never duplicated in `Batches`.
-- **Impersonation / Masquerade:** `Student Profile Screen` → `Masquerade Learner` → `Student Dashboard Screen`. Keep exit banner, disabled destructive actions, and backend audit logs explicit.
+- **Impersonation / Masquerade:** `Student Profile Screen` → `Masquerade Learner` → `Student Dashboard Screen`. Keep exit banner, disabled destructive actions, and backend audit logs explicit (`403 IMPERSONATION_ACTION_BLOCKED`).
+- **`mentorId` vs `users.id`:** `internship_batches.mentor_id` references `users.id` (not `mentors.id`); `/api/v2/mentors` uses `users.id`.
+- **Submissions FK:** `lesson_assignment_submissions.assignment_id` references `lessons.id` (not `course_assignments.id`).
 - **Keep `activeContext.md` conflict-free:** Put branch progress in `memory-bank/tasks/<ticket-slug>.md`, never in `activeContext.md`.
 
 ## 6. Session End Checklist (Every Change — Mandatory)
