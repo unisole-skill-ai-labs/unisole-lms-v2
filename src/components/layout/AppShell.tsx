@@ -34,6 +34,7 @@ export const AppShell: React.FC = () => {
     exitMasquerade,
     students,
     mentors,
+    batches,
     activeMentorId,
     activeStudentId,
     isMockMode,
@@ -70,13 +71,14 @@ export const AppShell: React.FC = () => {
     { to: "/batches", label: "Batches", icon: <Layers className="h-4 w-4" /> },
   ];
 
+  const activeMentorBatchId = batches[0]?.id || "bat_1";
   const mentorNav: NavItem[] = [
     { to: "/batches", label: "My Batches", icon: <Layers className="h-4 w-4" /> },
-    { to: "/batches/bat_1/lectures", label: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
-    { to: "/batches/bat_1/assignments", label: "Assignments", icon: <ClipboardCheck className="h-4 w-4" /> },
-    { to: "/batches/bat_1/logbooks", label: "Logbooks", icon: <GraduationCap className="h-4 w-4" /> },
-    { to: "/batches/bat_1/inbox", label: "Inbox", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: "/batches/bat_1/broadcasts", label: "Broadcasts", icon: <Radio className="h-4 w-4" /> },
+    { to: `/batches/${activeMentorBatchId}/lectures`, label: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
+    { to: `/batches/${activeMentorBatchId}/assignments`, label: "Assignments", icon: <ClipboardCheck className="h-4 w-4" /> },
+    { to: `/batches/${activeMentorBatchId}/logbooks`, label: "Logbooks", icon: <GraduationCap className="h-4 w-4" /> },
+    { to: `/batches/${activeMentorBatchId}/inbox`, label: "Inbox", icon: <MessageSquare className="h-4 w-4" /> },
+    { to: `/batches/${activeMentorBatchId}/broadcasts`, label: "Broadcasts", icon: <Radio className="h-4 w-4" /> },
   ];
 
   const studentNav: NavItem[] = [

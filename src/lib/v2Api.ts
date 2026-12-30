@@ -184,7 +184,7 @@ export const v2Api = {
       body: JSON.stringify(body),
     }),
   getStudentChat: () => request<any>("/api/v2/student/chat"),
-  sendStudentChat: (body: { text: string; attachmentLabel?: string }) =>
+  sendStudentChat: (body: { batchId: string; text: string; attachmentLabel?: string }) =>
     request<any>("/api/v2/student/chat", { method: "POST", body: JSON.stringify(body) }),
   getStudentAnnouncements: () => request<any>("/api/v2/student/announcements"),
 };

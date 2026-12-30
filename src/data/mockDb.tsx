@@ -314,7 +314,7 @@ interface LmsStoreContextValue {
   logs: DailyLogEntry[];
   messages: ChatMessage[];
   broadcasts: Broadcast[];
-  addMentor: (input: { name: string; email: string; phone: string; specialization: string }) => Mentor;
+  addMentor: (input: { name: string; email: string; phone: string; specialization: string }) => Promise<Mentor>;
   removeMentor: (mentorId: string) => void;
   assignBatchToMentor: (batchId: string, mentorId: string) => void;
   unassignBatchFromMentor: (batchId: string) => void;
@@ -551,10 +551,20 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       .catch(() => logout());
   };
 
-  const addMentor = (input: { name: string; email: string; phone: string; specialization: string }): Mentor => {
-    const tempId = `mnt_${Date.now()}`;
+  const addMentor = async (input: {
+    name: string;
+    email: string;
+    phone: string;
+    specialization: string;
+  }): Promise<Mentor> => {
+    if (!USE_MOCK_DATA) {
+      const res = await v2Api.createMentor(input);
+      const mapped = mapApiMentor(res.mentor);
+      setMentors((prev) => [mapped, ...prev]);
+      return mapped;
+    }
     const created: Mentor = {
-      id: tempId,
+      id: `mnt_${Date.now()}`,
       name: input.name.trim(),
       email: input.email.trim(),
       phone: input.phone.trim(),
@@ -566,18 +576,6 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       joinedAt: new Date().toISOString().slice(0, 10),
     };
     setMentors((prev) => [created, ...prev]);
-    if (!USE_MOCK_DATA) {
-      v2Api
-        .createMentor(input)
-        .then((res) => {
-          const mapped = mapApiMentor(res.mentor);
-          setMentors((prev) => prev.map((m) => (m.id === tempId ? mapped : m)));
-        })
-        .catch((err: any) => {
-          setMentors((prev) => prev.filter((m) => m.id !== tempId));
-          setApiError(err?.message || "Failed to create mentor.");
-        });
-    }
     return created;
   };
 
@@ -838,7 +836,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!USE_MOCK_DATA) {
       const req =
         senderRole === "student"
-          ? v2Api.sendStudentChat({ text: text.trim(), attachmentLabel })
+          ? v2Api.sendStudentChat({ batchId, text: text.trim(), attachmentLabel })
           : v2Api.sendBatchMessage(batchId, studentId, { text: text.trim(), attachmentLabel });
       req.catch((err: any) => {
         setApiError(err?.message || "Failed to send message.");

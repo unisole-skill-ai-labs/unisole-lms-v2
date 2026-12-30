@@ -43,11 +43,13 @@ export function mapApiBatch(raw: any): Batch {
 export function mapApiStudent(raw: any, fallbackBatchId: string): Student {
   const user = raw.user || raw;
   return {
-    id: String(user.id || raw.userId || raw.user_id || raw.id),
-    name: String(user.name || raw.name || "Student"),
-    phone: String(user.phone || raw.phone || ""),
-    email: String(user.email || raw.email || ""),
-    rollNumber: String(raw.rollNumber || raw.roll_number || user.rollNumber || "—"),
+    id: String(raw.userId || raw.user_id || user.id || raw.id),
+    name: String(raw.studentName || user.name || raw.name || "Student"),
+    phone: String(raw.studentPhone || user.phone || raw.phone || ""),
+    email: String(raw.studentEmail || user.email || raw.email || ""),
+    rollNumber: String(
+      raw.universityRollNumber || raw.rollNumber || raw.roll_number || user.rollNumber || "—"
+    ),
     collegeName: String(
       raw.collegeName || raw.college_name || user.collegeName || user.college || "Unisole Partner College"
     ),
@@ -65,7 +67,10 @@ export function mapApiMessage(raw: any, fallbackBatchId: string, fallbackStudent
     id: String(raw.id || `msg_${Date.now()}`),
     batchId: String(raw.batchId || raw.batch_id || fallbackBatchId),
     studentId: String(raw.studentId || raw.student_user_id || fallbackStudentId),
-    senderRole: raw.senderRole === "student" || raw.sender_role === "student" ? "student" : "mentor",
+    senderRole:
+      String(raw.senderRole || raw.sender_role || "").toLowerCase() === "student"
+        ? "student"
+        : "mentor",
     senderName: String(raw.senderName || raw.sender_name || "User"),
     text: String(raw.text || raw.message || ""),
     attachmentLabel: raw.attachmentLabel || raw.attachment_label || undefined,
