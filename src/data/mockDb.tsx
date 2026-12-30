@@ -860,6 +860,17 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       deliveredCount: count,
     };
     setBroadcasts((prev) => [created, ...prev]);
+    if (!USE_MOCK_DATA) {
+      v2Api
+        .createBatchBroadcast(batchId, {
+          title: input.title.trim(),
+          message: input.message.trim(),
+          channel: input.channel,
+        })
+        .catch((err: any) => {
+          setApiError(err?.message || "Failed to send broadcast.");
+        });
+    }
     return created;
   };
 
