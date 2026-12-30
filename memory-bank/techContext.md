@@ -5,13 +5,13 @@
   - **This repo (`unisole-lms-v2`):** New v2 Frontend UI & UX.
   - **Existing Backend Repo (separate):** Reused backend API, database, auth, and business logic.
 
-## Frontend Stack (TBD)
-- **Framework / Build Tool:** `TBD`
-- **Styling / UI System:** `TBD`
-- **State & Data Fetching:** `TBD`
-- **API Client Codegen:** `TBD` (must generate from `docs/contracts/openapi.yaml`)
-- **Package Manager:** `TBD`
-- **Testing & Linting:** `TBD`
+## Frontend Stack (Locked via ADR-0004)
+- **Framework / Build Tool:** React 18 + TypeScript 5.6 (strict) + Vite 5 (`npm run dev` on port `5175`)
+- **Styling / UI System:** Tailwind CSS 3 + Lucide React Icons
+- **Routing & State:** React Router v6 + Typed Context Mock Store (`src/data/mockDb.ts`, to be swapped with OpenAPI client)
+- **API Client Codegen:** `TBD` (will generate from `docs/contracts/openapi.yaml` once backend contract syncs)
+- **Package Manager:** `npm`
+- **Typecheck & Build:** `npm run typecheck` (`tsc --noEmit`), `npm run build` (`tsc --noEmit && vite build`)
 
 ## Cross-Repo Sync Stack
 - **API Contract Source of Truth:** `docs/contracts/openapi.yaml` (owned by backend repo, auto-synced here via `repository_dispatch` → Auto-PR)

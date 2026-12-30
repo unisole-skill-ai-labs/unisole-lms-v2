@@ -3,8 +3,8 @@
 > **Instruction budget:** Keep under **100 lines**. Enforced by `.github/workflows/architecture-guard.yml`.
 > **Architecture:** **2-Repo Setup** — this repo is the **v2 Frontend**. Backend lives in the **existing backend repo** (reused). Never guess backend endpoints.
 
-## 1. Commands (update once frontend stack is locked)
-- Install / Dev / Test / Lint / Typecheck: `TBD`
+## 1. Commands
+- Install / Dev / Build / Typecheck: `npm install` · `npm run dev` (port `5175`) · `npm run build` · `npm run typecheck`
 - Generate API client types: `TBD` (from `docs/contracts/openapi.yaml`)
 - Local context check: `./scripts/check-context-sync.ps1` (Windows) or `./scripts/check-context-sync.sh`
 
