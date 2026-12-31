@@ -3,8 +3,412 @@
 @tailwind utilities;
 
 @layer base {
+  html,
   body {
+    background-color: #0a0a0b;
+    color: #f5f5f7;
+    color-scheme: dark;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-tap-highlight-color: transparent;
   }
+
+  /* Subtle carbon scrollbar */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0a0a0b;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #232328;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #34343b;
+  }
+}
+
+/* Obsidian Carbon Bento surface utility */
+@layer components {
+  .bento-surface {
+    background-color: #111114;
+    border: 1px solid #222226;
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+  }
+  .bento-surface-hover:hover {
+    background-color: #151519;
+    border-color: #34343b;
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06), 0 12px 28px -14px rgba(0, 0, 0, 0.8);
+  }
+  .obsidian-glass {
+    background-color: rgba(14, 14, 17, 0.82);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+}
+
+/* =====================================================================
+   Global Obsidian Theme Bridge for secondary screens
+   Automatically transforms legacy light slate/white/indigo utility classes
+   into cohesive matte-carbon surfaces (zero indigo, zero white flashes).
+   ===================================================================== */
+.obsidian-scope .bg-white {
+  background-color: #111114;
+}
+.obsidian-scope .bg-slate-50,
+.obsidian-scope .bg-slate-100\/50 {
+  background-color: #0e0e11;
+}
+.obsidian-scope .bg-slate-100 {
+  background-color: #17171b;
+}
+.obsidian-scope .bg-slate-200 {
+  background-color: #232328;
+}
+.obsidian-scope .border-slate-100,
+.obsidian-scope .border-slate-200,
+.obsidian-scope .border-slate-300 {
+  border-color: #222226;
+}
+.obsidian-scope .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.obsidian-scope .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e1e23;
+}
+.obsidian-scope .text-slate-900,
+.obsidian-scope .text-slate-800 {
+  color: #f5f5f7;
+}
+.obsidian-scope .text-slate-700,
+.obsidian-scope .text-slate-600 {
+  color: #b4b4bc;
+}
+.obsidian-scope .text-slate-500 {
+  color: #8e8e93;
+}
+.obsidian-scope .text-slate-400 {
+  color: #63636b;
+}
+.obsidian-scope .hover\:bg-slate-50:hover,
+.obsidian-scope .hover\:bg-slate-100:hover {
+  background-color: #17171b;
+}
+.obsidian-scope .hover\:text-slate-900:hover {
+  color: #ffffff;
+}
+.obsidian-scope .hover\:border-blue-300:hover,
+.obsidian-scope .hover\:border-indigo-300:hover {
+  border-color: #3a3a42;
+}
+.obsidian-scope .shadow-sm,
+.obsidian-scope .shadow-md {
+  box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.03), 0 8px 20px -14px rgba(0, 0, 0, 0.8);
+}
+
+/* Neutralize indigo/violet/blue primary buttons -> crisp Vercel matte white */
+.obsidian-scope .bg-indigo-600,
+.obsidian-scope .bg-blue-600 {
+  background-color: #f5f5f7;
+  color: #0a0a0b;
+}
+.obsidian-scope .hover\:bg-indigo-700:hover,
+.obsidian-scope .hover\:bg-blue-700:hover,
+.obsidian-scope .bg-indigo-600:hover,
+.obsidian-scope .bg-blue-600:hover {
+  background-color: #ffffff;
+  color: #0a0a0b;
+}
+.obsidian-scope .text-indigo-600,
+.obsidian-scope .text-indigo-700,
+.obsidian-scope .text-blue-600,
+.obsidian-scope .text-blue-700 {
+  color: #e4e4e7;
+}
+.obsidian-scope .bg-indigo-50,
+.obsidian-scope .bg-blue-50,
+.obsidian-scope .bg-violet-50 {
+  background-color: #18181d;
+  color: #e4e4e7;
+}
+.obsidian-scope .border-indigo-200,
+.obsidian-scope .border-blue-100,
+.obsidian-scope .border-blue-200,
+.obsidian-scope .border-violet-200 {
+  border-color: #2c2c34;
+}
+.obsidian-scope .text-violet-600,
+.obsidian-scope .text-violet-700 {
+  color: #d4d4d8;
+}
+
+/* Soft dark status tints */
+.obsidian-scope .bg-emerald-50 {
+  background-color: rgba(52, 211, 153, 0.1);
+}
+.obsidian-scope .text-emerald-700,
+.obsidian-scope .text-emerald-600 {
+  color: #6ee7b7;
+}
+.obsidian-scope .border-emerald-200,
+.obsidian-scope .border-emerald-100 {
+  border-color: rgba(52, 211, 153, 0.25);
+}
+.obsidian-scope .bg-amber-50 {
+  background-color: rgba(251, 191, 36, 0.1);
+}
+.obsidian-scope .text-amber-700,
+.obsidian-scope .text-amber-600 {
+  color: #fcd34d;
+}
+.obsidian-scope .border-amber-200,
+.obsidian-scope .border-amber-100 {
+  border-color: rgba(251, 191, 36, 0.25);
+}
+.obsidian-scope .bg-rose-50,
+.obsidian-scope .bg-red-50 {
+  background-color: rgba(244, 63, 94, 0.12);
+}
+.obsidian-scope .text-rose-600,
+.obsidian-scope .text-rose-700,
+.obsidian-scope .text-red-700 {
+  color: #fda4af;
+}
+.obsidian-scope .border-red-200,
+.obsidian-scope .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.28);
+}
+
+/* Inputs inside secondary screens */
+.obsidian-scope input,
+.obsidian-scope textarea,
+.obsidian-scope select {
+  background-color: #0e0e11;
+  border-color: #26262c;
+  color: #f5f5f7;
+}
+.obsidian-scope input::placeholder,
+.obsidian-scope textarea::placeholder {
+  color: #5c5c63;
+}
+.obsidian-scope input:focus,
+.obsidian-scope textarea:focus,
+.obsidian-scope select:focus {
+  border-color: #52525b;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(245, 245, 247, 0.08);
+}
+
+/* Safe area helper for mobile bottom nav */
+.pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+:root,
+html.dark {
+  --accent: #d97757;
+  --accent-soft: rgba(217, 119, 87, 0.14);
+  --accent-border: rgba(217, 119, 87, 0.34);
+}
+html.light {
+  --accent: #c05e3e;
+  --accent-soft: rgba(192, 94, 62, 0.12);
+  --accent-border: rgba(192, 94, 62, 0.3);
+}
+
+/* Smooth theme switch transition */
+html.light body,
+html.dark body,
+.obsidian-scope {
+  transition: background-color 0.22s ease, color 0.22s ease;
+}
+
+/* =====================================================================
+   Vercel Crisp White Light Mode (html.light)
+   Mirrors the Obsidian Carbon Bento design in ultra-clean B&W light mode.
+   ===================================================================== */
+html.light,
+html.light body {
+  background-color: #fafafa;
+  color: #09090b;
+  color-scheme: light;
+}
+html.light ::-webkit-scrollbar-track {
+  background: #fafafa;
+}
+html.light ::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+}
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #a1a1aa;
+}
+
+html.light .obsidian-scope {
+  background-color: #fafafa !important;
+  color: #09090b !important;
+}
+html.light .bento-surface {
+  background-color: #ffffff;
+  border-color: #e4e4e7;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px -16px rgba(0, 0, 0, 0.08);
+}
+html.light .bento-surface-hover:hover {
+  background-color: #ffffff;
+  border-color: #c4c4cc;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.08), 0 12px 28px -16px rgba(0, 0, 0, 0.12);
+}
+html.light .obsidian-glass {
+  background-color: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+/* Flip dark hex utility classes to crisp light equivalents */
+html.light .bg-\[\#0A0A0B\],
+html.light .bg-\[\#0E0E11\] {
+  background-color: #fafafa;
+}
+html.light .bg-\[\#111114\],
+html.light .bg-\[\#141418\],
+html.light .bg-\[\#16161A\],
+html.light .bg-\[\#17171B\],
+html.light .bg-\[\#18181C\],
+html.light .bg-\[\#19191E\],
+html.light .bg-\[\#1C1C21\],
+html.light .bg-\[\#1D1D22\],
+html.light .bg-\[\#1F1F24\] {
+  background-color: #f4f4f5;
+}
+html.light .bg-\[\#F5F5F7\] {
+  background-color: #09090b;
+  color: #fafafa;
+}
+html.light .hover\:bg-white:hover {
+  background-color: #18181b;
+  color: #ffffff;
+}
+html.light .border-\[\#1A1A1F\],
+html.light .border-\[\#1E1E23\],
+html.light .border-\[\#222226\],
+html.light .border-\[\#24242A\],
+html.light .border-\[\#26262C\],
+html.light .border-\[\#28282F\],
+html.light .border-\[\#2A2A32\],
+html.light .border-\[\#2C2C34\],
+html.light .border-\[\#2E2E36\],
+html.light .border-\[\#303038\],
+html.light .border-\[\#32323A\] {
+  border-color: #e4e4e7;
+}
+html.light .divide-\[\#1E1E23\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e4e4e7;
+}
+
+/* Text inversion */
+html.light .text-\[\#F5F5F7\],
+html.light .text-\[\#E4E4E7\],
+html.light .text-\[\#D4D4D8\] {
+  color: #09090b;
+}
+html.light .text-\[\#0A0A0B\] {
+  color: #fafafa;
+}
+html.light .text-\[\#B4B4BC\],
+html.light .text-\[\#8E8E93\],
+html.light .text-\[\#6E6E76\],
+html.light .text-\[\#5C5C63\] {
+  color: #52525b;
+}
+html.light .hover\:text-\[\#F5F5F7\]:hover,
+html.light .hover\:text-white:hover {
+  color: #09090b;
+}
+html.light .hover\:bg-\[\#151519\]:hover,
+html.light .hover\:bg-\[\#16161A\]:hover,
+html.light .hover\:bg-\[\#19191E\]:hover,
+html.light .hover\:bg-\[\#1A1A1F\]:hover {
+  background-color: #f4f4f5;
+}
+
+/* Status accents remain crisp & legible on white */
+html.light .text-\[\#C8F169\] {
+  color: #3f6212;
+}
+html.light .bg-\[\#C8F169\]\/10,
+html.light .bg-\[\#C8F169\]\/12 {
+  background-color: rgba(132, 204, 22, 0.16);
+}
+html.light .border-\[\#C8F169\]\/20,
+html.light .border-\[\#C8F169\]\/25,
+html.light .border-\[\#C8F169\]\/30 {
+  border-color: rgba(101, 163, 13, 0.35);
+}
+html.light .text-emerald-300 {
+  color: #047857;
+}
+html.light .text-amber-300 {
+  color: #b45309;
+}
+html.light .text-rose-300 {
+  color: #be123c;
+}
+
+/* Bridge legacy slate/white utility classes for light mode secondary screens */
+html.light .obsidian-scope .bg-white {
+  background-color: #ffffff;
+}
+html.light .obsidian-scope .bg-slate-50,
+html.light .obsidian-scope .bg-slate-100\/50 {
+  background-color: #fafafa;
+}
+html.light .obsidian-scope .bg-slate-100 {
+  background-color: #f4f4f5;
+}
+html.light .obsidian-scope .border-slate-100,
+html.light .obsidian-scope .border-slate-200,
+html.light .obsidian-scope .border-slate-300 {
+  border-color: #e4e4e7;
+}
+html.light .obsidian-scope .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.light .obsidian-scope .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e4e4e7;
+}
+html.light .obsidian-scope .text-slate-900,
+html.light .obsidian-scope .text-slate-800 {
+  color: #09090b;
+}
+html.light .obsidian-scope .text-slate-700,
+html.light .obsidian-scope .text-slate-600 {
+  color: #3f3f46;
+}
+html.light .obsidian-scope .text-slate-500,
+html.light .obsidian-scope .text-slate-400 {
+  color: #71717a;
+}
+html.light .obsidian-scope .bg-indigo-600,
+html.light .obsidian-scope .bg-blue-600 {
+  background-color: #09090b;
+  color: #fafafa;
+}
+html.light .obsidian-scope .hover\:bg-indigo-700:hover,
+html.light .obsidian-scope .hover\:bg-blue-700:hover {
+  background-color: #27272a;
+  color: #ffffff;
+}
+html.light .obsidian-scope .bg-indigo-50,
+html.light .obsidian-scope .bg-blue-50,
+html.light .obsidian-scope .bg-violet-50 {
+  background-color: #f4f4f5;
+  color: #18181b;
+}
+html.light .obsidian-scope input,
+html.light .obsidian-scope textarea,
+html.light .obsidian-scope select {
+  background-color: #ffffff;
+  border-color: #d4d4d8;
+  color: #09090b;
+}
+html.light .obsidian-scope input::placeholder,
+html.light .obsidian-scope textarea::placeholder {
+  color: #a1a1aa;
 }
 
