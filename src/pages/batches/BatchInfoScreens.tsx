@@ -25,6 +25,10 @@ export const BatchInfoScreen: React.FC = () => {
   const [capVal, setCapVal] = useState<string>(String(batch?.capacity ?? 45));
   const [savingCap, setSavingCap] = useState(false);
   const [capErr, setCapErr] = useState("");
+  const [editingName, setEditingName] = useState(false);
+  const [nameVal, setNameVal] = useState<string>(batch?.name || "");
+  const [savingName, setSavingName] = useState(false);
+  const [nameErr, setNameErr] = useState("");
 
   if (!batch) {
     return (
@@ -63,6 +67,24 @@ export const BatchInfoScreen: React.FC = () => {
     }
   };
 
+  const handleSaveName = async () => {
+    const trimmed = nameVal.trim();
+    if (trimmed.length < 2) {
+      setNameErr("Min 2 chars");
+      return;
+    }
+    setSavingName(true);
+    setNameErr("");
+    try {
+      await updateBatchInfo(batch.id, { name: trimmed });
+      setEditingName(false);
+    } catch (err: any) {
+      setNameErr(err?.message || "Failed");
+    } finally {
+      setSavingName(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <BackLink to="/batches" label="Back to Batches" />
@@ -73,6 +95,47 @@ export const BatchInfoScreen: React.FC = () => {
         }`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {editingName ? (
+              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-sm">
+                <span className="text-[11px] font-medium text-slate-600">Name:</span>
+                <input
+                  type="text"
+                  value={nameVal}
+                  onChange={(e) => setNameVal(e.target.value)}
+                  className="w-40 rounded border border-slate-300 px-2 py-0.5 text-xs font-semibold text-slate-800"
+                />
+                <button
+                  type="button"
+                  disabled={savingName}
+                  onClick={handleSaveName}
+                  className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {savingName ? "..." : "Save"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingName(false);
+                    setNameErr("");
+                  }}
+                  className="text-[11px] text-slate-500 hover:text-slate-700"
+                >
+                  Cancel
+                </button>
+                {nameErr && <span className="text-[11px] text-rose-600">{nameErr}</span>}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setNameVal(batch.name);
+                  setEditingName(true);
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Edit Name
+              </button>
+            )}
             {editingCap ? (
               <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-sm">
                 <span className="text-[11px] font-medium text-slate-600">Cap:</span>
@@ -284,6 +347,7 @@ export const TransferBatchScreen: React.FC = () => {
   const { batches, updateBatchInfo } = useLmsStore();
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
+  const [name, setName] = useState(batch?.name || "");
   const [schedule, setSchedule] = useState(batch?.schedule || "");
   const [capacity, setCapacity] = useState(batch?.capacity ?? 45);
   const [status, setStatus] = useState<"active" | "upcoming" | "completed">(
@@ -297,17 +361,34 @@ export const TransferBatchScreen: React.FC = () => {
       <BackLink to={`/batches/${batch.id}`} label={`Back to ${batch.name}`} />
       <PageHeader
         title="Transfer Batch"
-        subtitle="Update cohort schedule or lifecycle status (mentor handoff is under Mentor Management)."
+        subtitle="Update batch name, schedule, capacity, or lifecycle status."
       />
 
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          await updateBatchInfo(batch.id, { schedule, status, capacity });
+          const trimmedName = name.trim();
+          await updateBatchInfo(batch.id, {
+            ...(trimmedName.length >= 2 ? { name: trimmedName } : {}),
+            schedule,
+            status,
+            capacity,
+          });
           navigate(`/batches/${batch.id}`);
         }}
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
       >
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Batch Name</label>
+          <input
+            type="text"
+            required
+            minLength={2}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+          />
+        </div>
         <div>
           <label className="block text-xs font-semibold text-slate-700">New Schedule</label>
           <input
