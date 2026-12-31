@@ -112,9 +112,10 @@ interface CandidateRow {
 
 export const AddStudentToBatchScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, addStudentToBatch, assignExistingStudentsToBatch } = useLmsStore();
+  const { batches, students, addStudentToBatch, assignExistingStudentsToBatch, updateBatchInfo } = useLmsStore();
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
+  const currentEnrolledCount = batch ? students.filter((s) => s.batchId === batch.id).length : 0;
 
   const [collegeFilter, setCollegeFilter] = useState("");
   const [programFilter, setProgramFilter] = useState("");
@@ -125,6 +126,9 @@ export const AddStudentToBatchScreen: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [submittingBulk, setSubmittingBulk] = useState(false);
   const [bulkError, setBulkError] = useState("");
+  const [capacityInput, setCapacityInput] = useState<string>(String(batch?.capacity ?? 45));
+  const [savingCapacity, setSavingCapacity] = useState(false);
+  const [capacityNotice, setCapacityNotice] = useState("");
 
   const [showManual, setShowManual] = useState(false);
   const [name, setName] = useState("");
@@ -218,13 +222,60 @@ export const AddStudentToBatchScreen: React.FC = () => {
     }
   };
 
+  const handleUpdateCapacity = async () => {
+    const parsed = Number(capacityInput);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 200) {
+      setBulkError("Capacity must be a whole number between 1 and 200.");
+      return;
+    }
+    setSavingCapacity(true);
+    setBulkError("");
+    setCapacityNotice("");
+    try {
+      await updateBatchInfo(batch.id, { capacity: parsed });
+      setCapacityNotice(`Capacity updated to ${parsed}`);
+    } catch (err: any) {
+      setBulkError(err?.message || "Failed to update batch capacity");
+    } finally {
+      setSavingCapacity(false);
+    }
+  };
+
   return (
     <div className="max-w-3xl space-y-6">
       <BackLink to={`/batches/${batch.id}/students`} label="Back to Batch Students" />
       <PageHeader
         title="Bulk Add Students to Batch"
         subtitle={`Filter registered students by College & Program and enroll them into ${batch.name}.`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
+            <span className="text-xs font-medium text-slate-600">
+              Capacity ({currentEnrolledCount}/{batch.capacity ?? 45}):
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={200}
+              value={capacityInput}
+              onChange={(e) => setCapacityInput(e.target.value)}
+              className="w-16 rounded border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-800 focus:border-blue-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={savingCapacity}
+              onClick={handleUpdateCapacity}
+              className="rounded bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              {savingCapacity ? "Saving..." : "Update"}
+            </button>
+          </div>
+        }
       />
+      {capacityNotice && (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700">
+          {capacityNotice}
+        </p>
+      )}
 
       {/* Bulk Filter & Multi-Select Picker */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
