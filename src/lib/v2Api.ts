@@ -1,8 +1,21 @@
-export const API_BASE =
-  (import.meta as any).env?.VITE_API_BASE_URL?.replace(/\/$/, "") || "http://localhost:3000";
+const isBrowser = typeof window !== "undefined";
+const hostname = isBrowser ? window.location.hostname : "";
+const isLocalHost = !hostname || hostname === "localhost" || hostname === "127.0.0.1";
 
+export const API_BASE = (
+  (import.meta as any).env?.VITE_API_BASE_URL ||
+  (hostname.includes("stg")
+    ? "https://stg.engine.unisole.org"
+    : !isLocalHost
+    ? "https://api.unisole.org"
+    : "http://localhost:3000")
+).replace(/\/+$/, "");
+
+const envUseMock = (import.meta as any).env?.VITE_USE_MOCK;
 export const USE_MOCK_DATA =
-  String((import.meta as any).env?.VITE_USE_MOCK ?? "true").toLowerCase() !== "false";
+  envUseMock !== undefined && envUseMock !== ""
+    ? String(envUseMock).toLowerCase() !== "false"
+    : isLocalHost;
 
 export const TOKEN_STORAGE_KEY = "unisole_token";
 export const REFRESH_TOKEN_STORAGE_KEY = "unisole_refresh_token";
