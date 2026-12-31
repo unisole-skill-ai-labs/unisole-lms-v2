@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ChevronRight, Plus, Radio, ShieldCheck } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackLink, EntityNavCard, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
+import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 import type { Broadcast } from "@/types/lms";
 
 export const BroadcastsScreen: React.FC = () => {
@@ -215,9 +216,45 @@ export const TelegramVerificationListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
   const { batches, students } = useLmsStore();
   const batch = batches.find((b) => b.id === batchId);
+  const [liveList, setLiveList] = useState<
+    Array<{
+      studentId: string;
+      name: string | null;
+      rollNumber: string | null;
+      phone: string | null;
+      telegramVerified: boolean;
+      telegramHandle?: string | null;
+    }>
+  >([]);
+
+  useEffect(() => {
+    if (!batch || USE_MOCK_DATA) return;
+    let cancelled = false;
+    v2Api
+      .getBatchTelegramList(batch.id)
+      .then((res) => {
+        if (!cancelled) setLiveList(res.students || []);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [batch?.id]);
+
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
-  const list = students.filter((s) => s.batchId === batch.id);
+  const list = USE_MOCK_DATA
+    ? students
+        .filter((s) => s.batchId === batch.id)
+        .map((s) => ({
+          studentId: s.id,
+          name: s.name,
+          rollNumber: s.rollNumber,
+          phone: s.phone,
+          telegramVerified: s.telegramVerified,
+          telegramHandle: s.telegramHandle || null,
+        }))
+    : liveList;
 
   return (
     <div className="space-y-6">
@@ -228,20 +265,24 @@ export const TelegramVerificationListScreen: React.FC = () => {
       />
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
-        {list.map((stu) => (
-          <div key={stu.id} className="flex items-center justify-between px-5 py-4">
-            <div>
-              <p className="text-sm font-semibold text-slate-900">{stu.name}</p>
-              <p className="text-xs text-slate-500">
-                {stu.rollNumber} · {stu.telegramHandle || stu.phone}
-              </p>
+        {list.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">No students in this batch yet.</div>
+        ) : (
+          list.map((stu) => (
+            <div key={stu.studentId} className="flex items-center justify-between px-5 py-4">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">{stu.name || "Student"}</p>
+                <p className="text-xs text-slate-500">
+                  {stu.rollNumber || "—"} · {stu.telegramHandle || stu.phone || ""}
+                </p>
+              </div>
+              <StatusBadge
+                label={stu.telegramVerified ? "Verified" : "Not Linked"}
+                tone={stu.telegramVerified ? "success" : "warning"}
+              />
             </div>
-            <StatusBadge
-              label={stu.telegramVerified ? "Verified" : "Not Linked"}
-              tone={stu.telegramVerified ? "success" : "warning"}
-            />
-          </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );

@@ -124,10 +124,10 @@ export const AddMentorScreen: React.FC = () => {
   const [phone, setPhone] = useState("");
   const [specialization, setSpecialization] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) return;
-    const created = addMentor({
+    const created = await addMentor({
       name,
       email,
       phone: phone || "+91 98160 00000",

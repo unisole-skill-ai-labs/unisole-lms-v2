@@ -27,24 +27,28 @@ export const StudentDashboardScreen: React.FC = () => {
   } = useLmsStore();
 
   const student = students.find((s) => s.id === activeStudentId) || students[0];
-  const batch = batches.find((b) => b.id === student?.batchId);
-  const mentor = mentors.find((m) => m.id === batch?.mentorId);
+  const batch = student?.batchId ? batches.find((b) => b.id === student.batchId) : undefined;
+  const mentor = batch ? mentors.find((m) => m.id === batch.mentorId) : undefined;
 
-  if (!student || !batch) {
+  if (!student) {
     return <div className="p-8 text-sm text-slate-500">Student context not available.</div>;
   }
 
-  const myLectures = lectures.filter((l) => l.batchId === batch.id);
-  const myMaterials = materials.filter((m) => m.batchId === batch.id);
-  const myAssignments = assignments.filter((a) => a.batchId === batch.id);
+  const myLectures = batch ? lectures.filter((l) => l.batchId === batch.id) : [];
+  const myMaterials = batch ? materials.filter((m) => m.batchId === batch.id) : [];
+  const myAssignments = batch ? assignments.filter((a) => a.batchId === batch.id) : [];
   const myLogs = logs.filter((l) => l.studentId === student.id);
-  const myAnnouncements = broadcasts.filter((b) => b.batchId === batch.id);
+  const myAnnouncements = batch ? broadcasts.filter((b) => b.batchId === batch.id) : [];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={`Welcome, ${student.name}`}
-        subtitle={`${batch.name} (${batch.code}) · Mentor: ${mentor?.name || "Unassigned"} · ${student.collegeName}`}
+        subtitle={
+          batch
+            ? `${batch.name} (${batch.code}) · Mentor: ${mentor?.name || "Unassigned"} · ${student.collegeName}`
+            : `Not assigned to a batch yet · ${student.collegeName}`
+        }
         actions={
           <StatusBadge
             label={student.telegramVerified ? "Telegram Verified" : "Telegram Pending"}

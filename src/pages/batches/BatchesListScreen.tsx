@@ -5,7 +5,7 @@ import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
 
 export const BatchesScreen: React.FC = () => {
-  const { batches, mentors, students } = useLmsStore();
+  const { batches, mentors, students, persona } = useLmsStore();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "upcoming" | "completed">("all");
 
@@ -24,18 +24,24 @@ export const BatchesScreen: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <BackLink to="/" label="Back to Admin Dashboard" />
+      {persona === "admin" && <BackLink to="/" label="Back to Admin Dashboard" />}
       <PageHeader
-        title="Batches"
-        subtitle="Manage cohorts, schedules, and jump into batch operations."
+        title={persona === "mentor" ? "My Batches" : "Batches"}
+        subtitle={
+          persona === "mentor"
+            ? "View your assigned cohorts, lectures, assignments, and logbooks."
+            : "Manage cohorts, schedules, and jump into batch operations."
+        }
         actions={
-          <Link
-            to="/batches/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Add Batch
-          </Link>
+          persona === "admin" ? (
+            <Link
+              to="/batches/new"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Add Batch
+            </Link>
+          ) : undefined
         }
       />
 
@@ -119,17 +125,28 @@ export const AddBatchScreen: React.FC = () => {
   const [schedule, setSchedule] = useState("");
   const [startDate, setStartDate] = useState("2027-01-05");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !code.trim()) return;
-    const created = addBatch({
-      name,
-      code,
-      pathway: pathway || "Python & AI Agent Development",
-      schedule: schedule || "Mon–Fri · 6:00 PM IST",
-      startDate,
-    });
-    navigate(`/batches/${created.id}`);
+    setSubmitting(true);
+    setErrorMsg("");
+    try {
+      const created = await addBatch({
+        name,
+        code,
+        pathway: pathway || "Python & AI Agent Development",
+        schedule: schedule || "Mon–Fri · 6:00 PM IST",
+        startDate,
+      });
+      navigate(`/batches/${created.id}`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to create batch");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -198,6 +215,10 @@ export const AddBatchScreen: React.FC = () => {
           />
         </div>
 
+        {errorMsg && (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{errorMsg}</p>
+        )}
+
         <div className="flex items-center justify-end gap-2.5 pt-2">
           <Link
             to="/batches"
@@ -207,9 +228,10 @@ export const AddBatchScreen: React.FC = () => {
           </Link>
           <button
             type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+            disabled={submitting}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50 hover:bg-blue-700"
           >
-            Create Batch
+            {submitting ? "Creating..." : "Create Batch"}
           </button>
         </div>
       </form>
