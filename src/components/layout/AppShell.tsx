@@ -250,8 +250,62 @@ export const AppShell: React.FC = () => {
         };
       });
 
-    return [...unreadMsgItems, ...pendingSubItems, ...pendingLogItems].slice(0, 8);
-  }, [persona, mentorBatchesForNotif, students, messages, logs, assignments, submissions]);
+    const loadedItems = [...unreadMsgItems, ...pendingSubItems, ...pendingLogItems];
+    if (loadedItems.length > 0 || isMockMode) {
+      return loadedItems.slice(0, 8);
+    }
+
+    // Fallback summary items from enriched batch stats before a batch is lazily opened
+    const summaryItems: Array<{
+      id: string;
+      kind: "message" | "submission" | "logbook";
+      batchId: string;
+      studentId: string;
+      title: string;
+      subtitle: string;
+      isUnread: boolean;
+      to: string;
+    }> = [];
+    for (const b of mentorBatchesForNotif) {
+      if ((b.unreadMessages || 0) > 0) {
+        summaryItems.push({
+          id: `sum_msg_${b.id}`,
+          kind: "message",
+          batchId: b.id,
+          studentId: "",
+          title: `${b.unreadMessages} unread student ${b.unreadMessages === 1 ? "message" : "messages"}`,
+          subtitle: b.name,
+          isUnread: true,
+          to: `/batches/${b.id}/inbox`,
+        });
+      }
+      if ((b.pendingSubmissions || 0) > 0) {
+        summaryItems.push({
+          id: `sum_sub_${b.id}`,
+          kind: "submission",
+          batchId: b.id,
+          studentId: "",
+          title: `${b.pendingSubmissions} pending ${b.pendingSubmissions === 1 ? "submission" : "submissions"}`,
+          subtitle: b.name,
+          isUnread: true,
+          to: `/batches/${b.id}/assignments`,
+        });
+      }
+      if ((b.pendingLogs || 0) > 0) {
+        summaryItems.push({
+          id: `sum_log_${b.id}`,
+          kind: "logbook",
+          batchId: b.id,
+          studentId: "",
+          title: `${b.pendingLogs} pending ${b.pendingLogs === 1 ? "logbook" : "logbooks"}`,
+          subtitle: b.name,
+          isUnread: true,
+          to: `/batches/${b.id}/logbooks`,
+        });
+      }
+    }
+    return summaryItems.slice(0, 8);
+  }, [persona, isMockMode, mentorBatchesForNotif, students, messages, logs, assignments, submissions]);
 
   const unreadCount = useMemo(
     () =>
@@ -699,7 +753,7 @@ export const AppShell: React.FC = () => {
                                 key={`${item.kind}:${item.id}`}
                                 type="button"
                                 onClick={() => {
-                                  if (item.kind === "message") {
+                                  if (item.kind === "message" && item.studentId) {
                                     markThreadRead(item.batchId, item.studentId, "mentor");
                                   }
                                   setNotifOpen(false);

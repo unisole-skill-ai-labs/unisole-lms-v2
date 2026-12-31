@@ -120,20 +120,22 @@ export const BatchesScreen: React.FC = () => {
       ? Math.round(compVals.reduce((a, b) => a + b, 0) / compVals.length)
       : null;
 
-    const pendingLogs = logs.filter(
-      (l) => batchIds.has(l.batchId) && l.status === "pending"
-    ).length;
+    const pendingLogs = isMockMode
+      ? logs.filter((l) => batchIds.has(l.batchId) && l.status === "pending").length
+      : scopedBatches.reduce((sum, b) => sum + (b.pendingLogs ?? 0), 0);
     const asgIds = new Set(assignments.filter((a) => batchIds.has(a.batchId)).map((a) => a.id));
-    const pendingSubs = submissions.filter(
-      (s) => asgIds.has(s.assignmentId) && s.status === "pending"
-    ).length;
-    const unreadDoubts = messages.filter(
-      (m) =>
-        batchIds.has(m.batchId) &&
-        m.senderRole === "student" &&
-        (m.channel || "mentor") === "mentor" &&
-        m.status !== "read"
-    ).length;
+    const pendingSubs = isMockMode
+      ? submissions.filter((s) => asgIds.has(s.assignmentId) && s.status === "pending").length
+      : scopedBatches.reduce((sum, b) => sum + (b.pendingSubmissions ?? 0), 0);
+    const unreadDoubts = isMockMode
+      ? messages.filter(
+          (m) =>
+            batchIds.has(m.batchId) &&
+            m.senderRole === "student" &&
+            (m.channel || "mentor") === "mentor" &&
+            m.status !== "read"
+        ).length
+      : scopedBatches.reduce((sum, b) => sum + (b.unreadMessages ?? 0), 0);
 
     return {
       totalStudents,
@@ -144,7 +146,7 @@ export const BatchesScreen: React.FC = () => {
       unreadDoubts,
       totalPending: pendingLogs + pendingSubs + unreadDoubts,
     };
-  }, [scopedBatches, students, logs, assignments, submissions, messages]);
+  }, [scopedBatches, students, logs, assignments, submissions, messages, isMockMode]);
 
   const emptyMessage = dataLoading
     ? "Loading cohorts..."

@@ -146,6 +146,12 @@ export function mapApiBatch(raw: any): Batch {
         : null,
     studentCount:
       raw.studentCount !== undefined && raw.studentCount !== null ? Number(raw.studentCount) : undefined,
+    pendingLogs:
+      raw.pendingLogs !== undefined && raw.pendingLogs !== null ? Number(raw.pendingLogs) : undefined,
+    pendingSubmissions:
+      raw.pendingSubmissions !== undefined && raw.pendingSubmissions !== null ? Number(raw.pendingSubmissions) : undefined,
+    unreadMessages:
+      raw.unreadMessages !== undefined && raw.unreadMessages !== null ? Number(raw.unreadMessages) : undefined,
   };
 }
 

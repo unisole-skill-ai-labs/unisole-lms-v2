@@ -47,6 +47,9 @@ export interface Batch {
   attendanceAvg: number | null;
   completionAvg: number | null;
   studentCount?: number;
+  pendingLogs?: number;
+  pendingSubmissions?: number;
+  unreadMessages?: number;
 }
 
 export interface Student {
