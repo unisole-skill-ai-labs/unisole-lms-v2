@@ -1,0 +1,18 @@
+# Task: Role-Based Split-Screen Login & Portal-Scoped RBAC
+- **Owner / Branch:** Nitish / `feat/role-based-split-login`
+- **Status:** Ready for Review
+- **Goal:** Port split-screen Student (`/login`) and Staff (`/admin/login`) authentication from `unisole-lms` v1 into `unisole-lms-v2` and enforce portal-scoped RBAC routing.
+- **Files / Modules Touched:**
+  - Added: `src/components/auth/AuthShowcase.tsx`, `src/components/auth/ChangePasswordForm.tsx`, `src/components/auth/MobileOtpForm.tsx`, `src/pages/auth/AdminLoginScreen.tsx`
+  - Modified: `src/pages/auth/LoginScreen.tsx`, `src/App.tsx`, `src/components/layout/AppShell.tsx`, `src/data/mockDb.tsx`, `src/lib/v2Api.ts`, `src/lib/v2Mappers.ts`, `src/pages/batches/BatchesListScreen.tsx`, `src/pages/student/StudentDashboardScreen.tsx`
+- **Architecture / Diagram Updates:**
+  - `docs/architecture/flows/role-based-login.mmd`
+  - `docs/architecture/frontend/screens-map.md`
+- **Decisions / Gotchas Discovered:**
+  - Portal scope is stored in `unisole_portal_mode` (`localStorage`) and enforced via `<RoleRoute>` guards in `src/App.tsx`.
+  - Signing in via `/login` always routes to and scopes the user to `/student/*`, even if the phone number belongs to an `ADMIN` or `MENTOR` account.
+  - `/admin/login` authenticates via `/api/auth/admin-login` and blocks pure `STUDENT` accounts; `ADMIN` lands on `/`, while `MENTOR` / `FACULTY_SUPERVISOR` / `COLLEGE_COORDINATOR` land on `/batches`.
+  - `AppShell` hides the Preview Role switcher in live API mode (`VITE_USE_MOCK=false`) and displays the authenticated user's name and role (mapping `FACULTY_SUPERVISOR` to `"supervisor"`).
+  - `StudentDashboardScreen` handles unassigned learners (`batch: null`) and reads `dash.stats.logbookHours`.
+  - `BatchesListScreen` hides admin-only controls (`Back to Admin Dashboard`, `Add Batch`) for mentors and supervisors.
+- **Next Step:** Merge PR #4 into `staging` after CI checks pass, then verify live OTP/password login on staging.

@@ -42,6 +42,11 @@ flowchart LR
 
 ## Canonical Screen Inventory (72 Named Screens)
 
+### Auth Entry Screens (2 — Live Portal Gate)
+- Student Login Screen (`/login` — split-screen OTP/password, registration, temp password change; locks session to `/student/*`)
+- Studio / Staff Login Screen (`/admin/login` — username/phone + password; blocks pure `STUDENT` accounts; routes Admin to `/` and Mentor/Supervisor/Coordinator to `/batches`)
+- Auth flow diagram: `docs/architecture/flows/role-based-login.mmd`
+
 ### Admin Root (1)
 - Admin Dashboard Screen
 

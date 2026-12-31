@@ -1,0 +1,27 @@
+flowchart TD
+  Start["Unauthenticated User"] --> StudentLogin["/login (Student Portal)"]
+  Start --> AdminLogin["/admin/login (Studio Login)"]
+
+  StudentLogin -- "Link: Are you a mentor, supervisor, or admin?" --> AdminLogin
+  AdminLogin -- "Student link" --> StudentLogin
+
+  StudentLogin --> CheckUser["Mobile +91 check-user"]
+  CheckUser --> OtpOrPw["WhatsApp/SMS OTP or Password (/api/auth/methods)"]
+  CheckUser --> Register["New User: Complete Registration (college & branch)"]
+  OtpOrPw --> TempPw{"mustChangePassword?"}
+  Register --> TempPw
+  TempPw -- "Yes" --> ChangePw["ChangePasswordForm (/api/auth/change-password)"]
+  TempPw -- "No" --> ScopeStudent["Set unisole_portal_mode = student"]
+  ChangePw --> ScopeStudent
+  ScopeStudent --> StudentPortal["/student/* (locked via RoleRoute)"]
+
+  AdminLogin --> StaffAuth["Username/Phone + Password (/api/auth/admin-login)"]
+  StaffAuth --> IsPureStudent{"Pure STUDENT account?"}
+  IsPureStudent -- "Yes" --> BlockStudent["Show error & block login"]
+  IsPureStudent -- "No" --> StaffTempPw{"mustChangePassword?"}
+  StaffTempPw -- "Yes" --> StaffChangePw["ChangePasswordForm"]
+  StaffTempPw -- "No" --> ScopeStaff["Set unisole_portal_mode = staff"]
+  StaffChangePw --> ScopeStaff
+  ScopeStaff --> RoleRoute{"Role?"}
+  RoleRoute -- "ADMIN / SUPER_ADMIN" --> AdminDash["/ (Admin Dashboard)"]
+  RoleRoute -- "MENTOR / FACULTY_SUPERVISOR / COLLEGE_COORDINATOR" --> BatchesList["/batches (Assigned Batches)"]
