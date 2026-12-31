@@ -10,7 +10,16 @@ export const LogbooksListScreen: React.FC = () => {
   const batch = batches.find((b) => b.id === batchId);
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
-  const batchStudents = students.filter((s) => s.batchId === batch.id);
+  const batchStudents = students
+    .filter((s) => s.batchId === batch.id)
+    .sort((a, b) => {
+      const aPending = logs.filter((l) => l.studentId === a.id && l.status === "pending").length;
+      const bPending = logs.filter((l) => l.studentId === b.id && l.status === "pending").length;
+      if (aPending !== bPending) return bPending - aPending;
+      const aTotal = logs.filter((l) => l.studentId === a.id).length;
+      const bTotal = logs.filter((l) => l.studentId === b.id).length;
+      return bTotal - aTotal;
+    });
 
   return (
     <div className="space-y-6">

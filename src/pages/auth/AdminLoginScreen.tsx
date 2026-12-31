@@ -1,8 +1,6 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
 import {
   AlertCircle,
-  ArrowLeft,
   ArrowRight,
   Eye,
   EyeOff,
@@ -49,9 +47,15 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
       });
       const token = response.token || response.accessToken;
       if (!token) throw new Error("No auth token returned by server.");
-      if (resolveUserPersona(response.user) === "student") {
+      const persona = resolveUserPersona(response.user);
+      if (persona === "student") {
         throw new Error(
-          "This account is a Student account. Please sign in from the Student Portal."
+          "This is a Student account. Please use Student Login (/login) to sign in with OTP."
+        );
+      }
+      if (persona === "mentor") {
+        throw new Error(
+          "This is a Mentor account. Please use Mentor Login (/mentor/login) to sign in."
         );
       }
       if (response.mustChangePassword || (response.user as any)?.mustChangePassword) {
@@ -101,16 +105,9 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
               className="h-7 w-7 rounded-lg object-contain"
             />
             <span className="font-bold text-sm tracking-tight text-slate-950">
-              Unisole <span className="text-indigo-600">Studio</span>
+              Unisole <span className="text-indigo-600">Admin Login</span>
             </span>
           </div>
-          <Link
-            to="/login"
-            className="ml-auto inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-950 transition-colors"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Student Portal</span>
-          </Link>
         </div>
 
         {/* Centered Staff Auth Card */}
@@ -134,13 +131,13 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Authorized Staff Portal</span>
+              <span>Admin Portal</span>
             </div>
             <h1 className="text-2xl sm:text-[28px] font-bold tracking-[-0.025em] text-slate-950">
-              Sign in to Studio
+              Admin Login
             </h1>
             <p className="text-sm text-slate-500">
-              Mentors, supervisors, and admins sign in here to manage batches, reviews, and learners.
+              Sign in with your admin ID, email, or mobile number and password to manage the LMS.
             </p>
           </div>
 
@@ -232,7 +229,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
                 </>
               ) : (
                 <>
-                  <span>Sign in to Studio</span>
+                  <span>Sign in as Admin</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}

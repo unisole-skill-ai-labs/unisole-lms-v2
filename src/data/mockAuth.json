@@ -1,0 +1,35 @@
+{
+  "otpCode": "1234",
+  "students": [
+    {
+      "id": "stu-mock-1",
+      "name": "Aarav Sharma",
+      "phone": "9999999999",
+      "email": "student",
+      "role": "STUDENT",
+      "roles": ["STUDENT"]
+    }
+  ],
+  "staff": [
+    {
+      "id": "adm-mock-1",
+      "name": "Admin User",
+      "username": "admin",
+      "email": "admin",
+      "phone": "9000000001",
+      "password": "admin",
+      "role": "ADMIN",
+      "roles": ["ADMIN"]
+    },
+    {
+      "id": "mnt-mock-1",
+      "name": "Priya Verma",
+      "username": "mentor",
+      "email": "mentor",
+      "phone": "9000000002",
+      "password": "mentor",
+      "role": "MENTOR",
+      "roles": ["MENTOR"]
+    }
+  ]
+}

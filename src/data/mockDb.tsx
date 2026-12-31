@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import mockProdSeed from "@/data/mockProdSeed.json";
+import mockMentorContent from "@/data/mockMentorContent.json";
 import {
   ADMIN_BACKUP_TOKEN_KEY,
   API_BASE,
@@ -40,6 +42,16 @@ import type {
 } from "@/types/lms";
 
 const MASQUERADE_RETURN_KEY = "unisole_masquerade_return";
+
+function normalizeMockBatches(raw: unknown[]): Batch[] {
+  return raw.map((item) => {
+    const b = item as Batch;
+    const rawStatus = String(b.status || "active").toLowerCase();
+    const status: Batch["status"] =
+      rawStatus === "upcoming" || rawStatus === "completed" ? rawStatus : "active";
+    return { ...b, status };
+  });
+}
 
 const INITIAL_MENTORS: Mentor[] = [
   {
@@ -381,20 +393,76 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [dataLoading, setDataLoading] = useState<boolean>(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
-  const [mentors, setMentors] = useState<Mentor[]>(USE_MOCK_DATA ? INITIAL_MENTORS : []);
-  const [batches, setBatches] = useState<Batch[]>(USE_MOCK_DATA ? INITIAL_BATCHES : []);
-  const [students, setStudents] = useState<Student[]>(USE_MOCK_DATA ? INITIAL_STUDENTS : []);
-  const [lectures, setLectures] = useState<Lecture[]>(USE_MOCK_DATA ? INITIAL_LECTURES : []);
-  const [materials, setMaterials] = useState<StudyMaterial[]>(USE_MOCK_DATA ? INITIAL_MATERIALS : []);
-  const [assignments, setAssignments] = useState<Assignment[]>(USE_MOCK_DATA ? INITIAL_ASSIGNMENTS : []);
-  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>(USE_MOCK_DATA ? INITIAL_SUBMISSIONS : []);
-  const [logs, setLogs] = useState<DailyLogEntry[]>(USE_MOCK_DATA ? INITIAL_LOGS : []);
-  const [messages, setMessages] = useState<ChatMessage[]>(USE_MOCK_DATA ? INITIAL_MESSAGES : []);
-  const [broadcasts, setBroadcasts] = useState<Broadcast[]>(USE_MOCK_DATA ? INITIAL_BROADCASTS : []);
+  const [mentors, setMentors] = useState<Mentor[]>(
+    USE_MOCK_DATA ? (mockProdSeed.mentors as Mentor[]) : INITIAL_MENTORS.slice(0, 0)
+  );
+  const [batches, setBatches] = useState<Batch[]>(
+    USE_MOCK_DATA ? normalizeMockBatches(mockProdSeed.batches) : INITIAL_BATCHES.slice(0, 0)
+  );
+  const [students, setStudents] = useState<Student[]>(
+    USE_MOCK_DATA ? (mockProdSeed.students as Student[]) : INITIAL_STUDENTS.slice(0, 0)
+  );
+  const [lectures, setLectures] = useState<Lecture[]>(
+    USE_MOCK_DATA ? (mockMentorContent.lectures as Lecture[]) : INITIAL_LECTURES.slice(0, 0)
+  );
+  const [materials, setMaterials] = useState<StudyMaterial[]>(
+    USE_MOCK_DATA ? (mockMentorContent.materials as StudyMaterial[]) : INITIAL_MATERIALS.slice(0, 0)
+  );
+  const [assignments, setAssignments] = useState<Assignment[]>(
+    USE_MOCK_DATA ? (mockMentorContent.assignments as Assignment[]) : INITIAL_ASSIGNMENTS.slice(0, 0)
+  );
+  const [submissions, setSubmissions] = useState<AssignmentSubmission[]>(
+    USE_MOCK_DATA ? (mockMentorContent.submissions as AssignmentSubmission[]) : INITIAL_SUBMISSIONS.slice(0, 0)
+  );
+  const [logs, setLogs] = useState<DailyLogEntry[]>(
+    USE_MOCK_DATA ? (mockMentorContent.logs as DailyLogEntry[]) : INITIAL_LOGS.slice(0, 0)
+  );
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    USE_MOCK_DATA ? (mockMentorContent.messages as ChatMessage[]) : INITIAL_MESSAGES.slice(0, 0)
+  );
+  const [broadcasts, setBroadcasts] = useState<Broadcast[]>(
+    USE_MOCK_DATA ? (mockMentorContent.broadcasts as Broadcast[]) : INITIAL_BROADCASTS.slice(0, 0)
+  );
+
+  // Keep mock state immediately in sync with Vite HMR JSON edits (no manual refresh needed)
+  useEffect(() => {
+    if (!USE_MOCK_DATA) return;
+    setMentors(mockProdSeed.mentors as Mentor[]);
+    setBatches(normalizeMockBatches(mockProdSeed.batches));
+    setStudents(mockProdSeed.students as Student[]);
+    setLectures(mockMentorContent.lectures as Lecture[]);
+    setMaterials(mockMentorContent.materials as StudyMaterial[]);
+    setAssignments(mockMentorContent.assignments as Assignment[]);
+    setSubmissions(mockMentorContent.submissions as AssignmentSubmission[]);
+    setLogs(mockMentorContent.logs as DailyLogEntry[]);
+    setMessages(mockMentorContent.messages as ChatMessage[]);
+    setBroadcasts(mockMentorContent.broadcasts as Broadcast[]);
+  }, []);
+
+  useEffect(() => {
+    if (!USE_MOCK_DATA || !import.meta.hot) return;
+    import.meta.hot.accept("@/data/mockProdSeed.json", (mod) => {
+      if (!mod?.default) return;
+      setMentors(mod.default.mentors as Mentor[]);
+      setBatches(normalizeMockBatches(mod.default.batches));
+      setStudents(mod.default.students as Student[]);
+    });
+    import.meta.hot.accept("@/data/mockMentorContent.json", (mod) => {
+      if (!mod?.default) return;
+      setLectures(mod.default.lectures as Lecture[]);
+      setMaterials(mod.default.materials as StudyMaterial[]);
+      setAssignments(mod.default.assignments as Assignment[]);
+      setSubmissions(mod.default.submissions as AssignmentSubmission[]);
+      setLogs(mod.default.logs as DailyLogEntry[]);
+      setMessages(mod.default.messages as ChatMessage[]);
+      setBroadcasts(mod.default.broadcasts as Broadcast[]);
+    });
+  }, []);
 
   const clearApiError = useCallback(() => setApiError(null), []);
 
   const clearAllSlices = useCallback(() => {
+    if (USE_MOCK_DATA) return;
     setMentors([]);
     setBatches([]);
     setStudents([]);
@@ -661,6 +729,11 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLastLogoutTarget(loginPortal === "student" ? "/login" : "/admin/login");
     setAuthUser(user);
     setPersona(nextPersona);
+    if (nextPersona === "mentor" && user.id) {
+      setActiveMentorId(user.id);
+    } else if (nextPersona === "student" && user.id) {
+      setActiveStudentId(user.id);
+    }
     setMasqueradeReturnPath(null);
     if (user.isImpersonation) {
       setMasqueradeStudentId(user.id);

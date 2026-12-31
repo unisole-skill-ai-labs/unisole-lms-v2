@@ -4,8 +4,6 @@ import {
   ArrowRight,
   BookOpen,
   ChevronDown,
-  Eye,
-  EyeOff,
   GraduationCap,
   KeyRound,
   Loader2,
@@ -14,10 +12,9 @@ import {
   Sparkles,
   User,
 } from "lucide-react";
-import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { v2Api, type AuthUser } from "@/lib/v2Api";
 
-type AuthStep = "PHONE" | "OTP" | "PROFILE_SETUP" | "CHANGE_PASSWORD";
+type AuthStep = "PHONE" | "OTP" | "PROFILE_SETUP";
 
 interface MobileOtpFormProps {
   onSuccess: (user: AuthUser, token: string, refreshToken?: string) => void;
@@ -50,11 +47,7 @@ const DEFAULT_BRANCHES = [
 
 export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
   const [step, setStep] = useState<AuthStep>("PHONE");
-  const [authMode, setAuthMode] = useState<"OTP" | "PASSWORD">("OTP");
   const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [mustChangeToken, setMustChangeToken] = useState<string | null>(null);
   const [otp, setOtp] = useState("");
   const [deliveryChannel, setDeliveryChannel] = useState<"WHATSAPP" | "SMS">("WHATSAPP");
   const [otpSendFailedChannel, setOtpSendFailedChannel] = useState<"WHATSAPP" | "SMS" | null>(null);
@@ -67,7 +60,6 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
   const [serverColleges, setServerColleges] = useState<any[]>([]);
   const [serverBranches, setServerBranches] = useState<any[]>([]);
   const [branchesLoading, setBranchesLoading] = useState(false);
-  const [passwordLoginEnabled, setPasswordLoginEnabled] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -76,14 +68,6 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
 
   useEffect(() => {
     let active = true;
-    v2Api
-      .getAuthMethods()
-      .then((m) => {
-        if (active && m?.passwordLoginEnabled) {
-          setPasswordLoginEnabled(true);
-        }
-      })
-      .catch(() => {});
     v2Api
       .getColleges()
       .then((list) => {
@@ -176,7 +160,7 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
         setOtpSendFailedChannel(targetChannel);
         setErrorMsg(
           otpRes?.message ||
-            "We could not send the code right now. Try again, use password login, or contact support."
+            "We could not send the OTP right now. Please try again or contact support."
         );
         return false;
       }
@@ -188,46 +172,6 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
       setOtpSendFailedChannel(targetChannel);
       setErrorMsg(err?.message || "Failed to send verification code. Please try again.");
       return false;
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handlePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg("");
-
-    const cleanPhone = phone.replace(/\D/g, "");
-    if (cleanPhone.length !== 10) {
-      setErrorMsg("Please enter a valid 10-digit mobile number");
-      return;
-    }
-    if (!password) {
-      setErrorMsg("Please enter your password");
-      return;
-    }
-
-    setIsLoading(true);
-    try {
-      const response = await v2Api.passwordLogin({ phone: cleanPhone, password });
-      if (response?.mustChangePassword) {
-        setMustChangeToken(response.token || response.accessToken || null);
-        setPassword("");
-        setStep("CHANGE_PASSWORD");
-        return;
-      }
-      completeAuth(response);
-    } catch (err: any) {
-      if (err?.status === 401 && err?.code !== "TEMP_PASSWORD_EXPIRED") {
-        setErrorMsg(
-          "Wrong phone number or password. You can also log in with the code, or ask your coordinator for a password."
-        );
-      } else {
-        setErrorMsg(
-          err?.message ||
-            "Wrong phone number or password. You can also log in with the code, or ask your coordinator for a password."
-        );
-      }
     } finally {
       setIsLoading(false);
     }
@@ -370,19 +314,22 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
     <div className="p-6 sm:p-8 max-w-md w-full min-w-0 mx-auto overflow-hidden shadow-xl border border-slate-200/80 rounded-3xl bg-white">
       <div className="text-center mb-6">
         <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 mb-3 shadow-inner">
-          {step === "PROFILE_SETUP" ? (
-            <GraduationCap className="w-6 h-6" />
-          ) : (
-            <Phone className="w-6 h-6" />
-          )}
+          <GraduationCap className="w-6 h-6" />
+        </div>
+        <div className="mb-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
+            Student Portal
+          </span>
         </div>
         <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-          {step === "PROFILE_SETUP" ? "Complete Registration" : "Login / Register"}
+          {step === "PROFILE_SETUP" ? "Complete Student Profile" : "Welcome to Student Login"}
         </h1>
         <p className="text-xs text-slate-500 mt-1">
           {step === "PROFILE_SETUP"
-            ? "Enter your details to create your Unisole LMS account"
-            : "Enter your 10-digit mobile number to access your portal"}
+            ? "Tell us a bit about yourself to create your student account"
+            : step === "OTP"
+            ? "Enter the OTP sent to your mobile number to start learning"
+            : "Enter your 10-digit mobile number to receive an OTP and sign in"}
         </p>
       </div>
 
@@ -402,141 +349,12 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
               >
                 Try again
               </button>
-              {passwordLoginEnabled && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode("PASSWORD");
-                    setStep("PHONE");
-                    setErrorMsg("");
-                    setOtpSendFailedChannel(null);
-                  }}
-                  className="px-3 py-1.5 rounded-lg border border-indigo-300 bg-white text-indigo-700 hover:bg-indigo-50 text-[11px] font-bold transition-colors"
-                >
-                  Login with Password
-                </button>
-              )}
             </div>
           )}
         </div>
       )}
 
-      {step === "PHONE" && passwordLoginEnabled && (
-        <div
-          className="grid grid-cols-2 gap-1.5 p-1 mb-4 rounded-xl bg-slate-100 border border-slate-200/70"
-          role="tablist"
-          aria-label="Login method"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={authMode === "OTP"}
-            onClick={() => {
-              setAuthMode("OTP");
-              setErrorMsg("");
-            }}
-            className={`min-h-[40px] px-2 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              authMode === "OTP"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            Code (WhatsApp / SMS)
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={authMode === "PASSWORD"}
-            onClick={() => {
-              setAuthMode("PASSWORD");
-              setErrorMsg("");
-              setOtpSendFailedChannel(null);
-            }}
-            className={`min-h-[40px] px-2 py-1.5 rounded-lg text-xs font-bold transition-all ${
-              authMode === "PASSWORD"
-                ? "bg-white text-slate-900 shadow-sm"
-                : "text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            Password
-          </button>
-        </div>
-      )}
-
-      {step === "PHONE" && authMode === "PASSWORD" && passwordLoginEnabled && (
-        <form onSubmit={handlePasswordSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="student-login-phone-pw" className="block text-xs font-bold text-slate-700 mb-1.5">
-              Mobile Number <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500 flex items-center gap-1 border-r border-slate-200 pr-2 font-mono">
-                +91
-              </div>
-              <input
-                id="student-login-phone-pw"
-                name="phone"
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                placeholder="9876543210"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
-                maxLength={10}
-                required
-                className="w-full pl-16 pr-4 py-2.5 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-mono font-bold"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="student-login-password" className="block text-xs font-bold text-slate-700 mb-1.5">
-              Password <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative">
-              <input
-                id="student-login-password"
-                name="password"
-                type={showPassword ? "text" : "password"}
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                className="w-full px-3.5 pr-11 py-2.5 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-600"
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1.5">
-              No password set? Ask your admin to set one, or use the OTP code.
-            </p>
-          </div>
-
-          <button
-            type="submit"
-            disabled={isLoading}
-            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 transition-colors disabled:opacity-60"
-          >
-            {isLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <>
-                <span>Sign in with Password</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
-      )}
-
-      {step === "PHONE" && (authMode === "OTP" || !passwordLoginEnabled) && (
+      {step === "PHONE" && (
         <form onSubmit={handlePhoneSubmit} className="space-y-4">
           <div>
             <label htmlFor="student-login-phone-otp" className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -561,9 +379,6 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
                 className="w-full pl-16 pr-4 py-2.5 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-mono font-bold"
               />
             </div>
-            <p className="text-[11px] text-slate-500 mt-1">
-              New or existing learner — enter mobile number to start instantly.
-            </p>
           </div>
 
           <button
@@ -828,25 +643,6 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
             )}
           </button>
         </form>
-      )}
-
-      {step === "CHANGE_PASSWORD" && (
-        <ChangePasswordForm
-          requireCurrentPassword={false}
-          isLoading={isLoading}
-          title="Change Temporary Password"
-          subtitle="For your security, please set a personal password before continuing."
-          onSubmit={async ({ newPassword }) => {
-            setIsLoading(true);
-            try {
-              const res = await v2Api.changePassword({ newPassword }, mustChangeToken || undefined);
-              setMustChangeToken(null);
-              completeAuth(res);
-            } finally {
-              setIsLoading(false);
-            }
-          }}
-        />
       )}
     </div>
   );
