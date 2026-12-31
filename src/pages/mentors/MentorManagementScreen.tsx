@@ -97,6 +97,9 @@ export const MentorManagementScreen: React.FC = () => {
                         label={mentor.status}
                         tone={mentor.status === "active" ? "success" : "neutral"}
                       />
+                      {mentor.hasLogin === false && (
+                        <StatusBadge label="No Login" tone="warning" />
+                      )}
                     </div>
                     <p className="truncate text-xs text-slate-500">
                       {subtitleParts.join(" · ")}
@@ -131,6 +134,7 @@ export const AddMentorScreen: React.FC = () => {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [specialization, setSpecialization] = useState("");
+  const [generateCredentials, setGenerateCredentials] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -145,13 +149,16 @@ export const AddMentorScreen: React.FC = () => {
     setSubmitting(true);
     setErrorMsg("");
     try {
-      const created = await addMentor({
+      const { mentor, credentials } = await addMentor({
         name,
         email,
         phone: trimmedPhone,
         specialization: specialization || "General Mentorship",
+        generateCredentials,
       });
-      navigate(`/mentors/${created.id}`);
+      navigate(`/mentors/${mentor.id}`, {
+        state: credentials ? { credentials } : undefined,
+      });
     } catch (err: any) {
       setErrorMsg(err?.message || "Failed to create mentor.");
     } finally {
@@ -227,6 +234,20 @@ export const AddMentorScreen: React.FC = () => {
             className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
         </div>
+
+        <label className="flex items-start gap-2.5 rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 text-xs text-slate-700 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={generateCredentials}
+            onChange={(e) => setGenerateCredentials(e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 shrink-0"
+          />
+          <span>
+            <strong className="text-slate-900">Generate login credentials immediately</strong>
+            <br />
+            Creates a unique username &amp; temporary password ready to copy and share.
+          </span>
+        </label>
 
         <div className="flex items-center justify-end gap-2.5 pt-2">
           <Link
