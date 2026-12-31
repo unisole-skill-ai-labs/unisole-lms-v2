@@ -273,9 +273,8 @@ const AppRoutes: React.FC = () => {
             />
           }
         />
-        <Route
-          path="/mentor/login"
-          element={
+        <Route path="/mentor" element={<Navigate to="/mentor/login" replace />} />
+        <Route path="/mentor/login" element={
             <MentorLoginScreen
               onSuccess={(user, token, refreshToken) =>
                 finishLogin(user, token, refreshToken, "staff")
@@ -296,6 +295,7 @@ const AppRoutes: React.FC = () => {
     <Routes>
       <Route path="/login" element={<Navigate to={roleHome} replace />} />
       <Route path="/admin/login" element={<Navigate to={roleHome} replace />} />
+      <Route path="/mentor" element={<Navigate to={roleHome} replace />} />
       <Route path="/mentor/login" element={<Navigate to={roleHome} replace />} />
 
       <Route element={<AppShell />}>
