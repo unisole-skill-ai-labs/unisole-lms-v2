@@ -3,7 +3,7 @@
 > **Scope rule:** Keep this file strictly for **shared sprint focus, current state, and open team decisions**.
 > For individual features/PRs, create `memory-bank/tasks/<ticket-or-slug>.md` to avoid Git merge conflicts.
 
-**Last updated:** 2026-12-30
+**Last updated:** 2026-12-31
 
 ## Central Theme
 **Always-Alive AI Context Across 2 Repos:** Every developer and AI agent (frontend or backend) must always have fresh, accurate, synced context — enforced via AI rituals, local scripts, PR gates, automated cross-repo contract PRs, and weekly staleness audits.
@@ -23,6 +23,10 @@
 - **Live Context & Sync Infrastructure:**
   - `AGENTS.md` (auto-stamped backend contract block), thin tool pointers, `memory-bank/`, `docs/contracts/`, `docs/architecture/`, `scripts/check-context-sync.{ps1,sh}`, and GitHub Actions (`architecture-guard.yml`, `consume-backend-contract.yml`, `context-staleness-audit.yml`) are all ready.
   - Drop-in backend setup kit is ready at `docs/guides/backend-repo-setup.md`.
+- **Frontend-First Rule & Local Dev Switcher (Added 2026-12-31):**
+  - Strict AI rule `.agents/rules/frontend-first-mock-json.md` (linked from `AGENTS.md`) locks Phase 1 to **Frontend + Local JSON Mock only** (NO backend edits until explicit frontend approval).
+  - Local-only `DevEnvBanner` (`src/components/layout/DevEnvBanner.tsx`, `src/lib/devEnv.ts`) gives one-click switching between `JSON` (default, backend OFF), `Local`, `Staging`, and `Prod` — strictly gated by `import.meta.env.DEV` so production/staging builds stay clean.
+  - Details recorded in `memory-bank/tasks/frontend-first-dev-env-switcher.md`.
 
 ## Open Decisions (Need Team Input)
 1. **Exact existing backend repo:** `unisole-skill-ai-labs/unisole-engine` (confirmed; audited existing services & routes).

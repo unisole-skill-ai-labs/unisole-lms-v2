@@ -14,7 +14,10 @@ export const BatchesScreen: React.FC = () => {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return batches.filter((b) => {
-      if (statusFilter !== "all" && b.status !== statusFilter) return false;
+      if (isMockMode && persona === "mentor" && authUser?.id && b.mentorId !== authUser.id) {
+        return false;
+      }
+      if (statusFilter !== "all" && (b.status || "").toLowerCase() !== statusFilter) return false;
       if (!q) return true;
       return (
         b.name.toLowerCase().includes(q) ||
@@ -22,7 +25,7 @@ export const BatchesScreen: React.FC = () => {
         b.pathway.toLowerCase().includes(q)
       );
     });
-  }, [batches, query, statusFilter]);
+  }, [batches, query, statusFilter, isMockMode, persona, authUser?.id]);
 
   const emptyMessage = dataLoading
     ? "Loading cohorts..."

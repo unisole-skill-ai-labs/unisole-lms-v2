@@ -12,8 +12,18 @@ export const InboxScreen: React.FC = () => {
   const batch = batches.find((b) => b.id === batchId);
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
-  const batchStudents = students.filter((s) => s.batchId === batch.id);
   const visibleFilter = isAdmin ? channelFilter : "mentor";
+  const batchStudents = students
+    .filter((s) => s.batchId === batch.id)
+    .sort((a, b) => {
+      const aCount = messages.filter(
+        (m) => m.batchId === batch.id && m.studentId === a.id && (visibleFilter === "all" || (m.channel || "mentor") === visibleFilter)
+      ).length;
+      const bCount = messages.filter(
+        (m) => m.batchId === batch.id && m.studentId === b.id && (visibleFilter === "all" || (m.channel || "mentor") === visibleFilter)
+      ).length;
+      return bCount - aCount;
+    });
 
   return (
     <div className="space-y-6">

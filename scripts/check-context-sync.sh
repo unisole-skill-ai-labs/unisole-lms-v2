@@ -30,4 +30,11 @@ if [ -n "$CODE" ] && [ -z "$ARCH" ]; then
   echo "WARNING: Code changed without updating docs/architecture/ or docs/adr/ (use skip-arch label if intentional)."
 fi
 
+# 3. Warn if backend contract changed without reviewing/updating frontend types or mock JSON (drift guard)
+CONTRACT_CHG=$(echo "$CHANGED" | grep -E '^docs/contracts/(openapi\.yaml|backend-summary\.md)$' || true)
+MOCK_CHG=$(echo "$CHANGED" | grep -E '^src/(data|types)/' || true)
+if [ -n "$CONTRACT_CHG" ] && [ -z "$MOCK_CHG" ]; then
+  echo "WARNING: Backend contract changed without updating src/data/ or src/types/ — check for JSON mock schema drift!"
+fi
+
 echo "OK: Context sync check passed."

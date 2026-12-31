@@ -2,16 +2,30 @@ import React from "react";
 import { ArrowUpRight, CheckCircle2, Sparkles } from "lucide-react";
 
 interface AuthShowcaseProps {
-  variant?: "student" | "admin";
+  variant?: "student" | "admin" | "mentor";
 }
 
 /**
- * Full-bleed dark editorial showcase panel ported from unisole-lms
- * for split-screen Student/OTP Login & Staff/Mentor/Admin Studio Login.
+ * Full-bleed dark editorial showcase panel for split-screen
+ * Student Login (OTP), Mentor Login, and Admin Login.
  */
 export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" }) => {
   const isAdmin = variant === "admin";
+  const isMentor = variant === "mentor";
+  const isStaff = isAdmin || isMentor;
   const bars = [36, 48, 42, 60, 54, 72, 66, 84, 78, 92, 86, 100];
+
+  const badgeText = isAdmin ? "ADMIN" : isMentor ? "MENTOR" : "STUDENT";
+  const statusText = isAdmin
+    ? "Admin Control Center"
+    : isMentor
+    ? "Mentor Workspace"
+    : "Student Learning Portal";
+  const eyebrowText = isAdmin
+    ? "Built for platform administrators & academic ops"
+    : isMentor
+    ? "Built for mentors, reviewers & cohort guides"
+    : "Industry-aligned AI & Engineering pathways";
 
   return (
     <div className="relative hidden lg:flex lg:w-[52%] xl:w-[55%] flex-col justify-between overflow-hidden bg-[#09090B] text-slate-50 p-10 xl:p-14 border-r border-zinc-800/80 select-none">
@@ -21,6 +35,8 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" 
         style={{
           background: isAdmin
             ? "radial-gradient(circle, #6366f1 0%, transparent 70%)"
+            : isMentor
+            ? "radial-gradient(circle, #0d9488 0%, transparent 70%)"
             : "radial-gradient(circle, #4f46e5 0%, transparent 70%)",
         }}
       />
@@ -29,6 +45,8 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" 
         style={{
           background: isAdmin
             ? "radial-gradient(circle, #06b6d4 0%, transparent 70%)"
+            : isMentor
+            ? "radial-gradient(circle, #10b981 0%, transparent 70%)"
             : "radial-gradient(circle, #8b5cf6 0%, transparent 70%)",
         }}
       />
@@ -54,52 +72,68 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" 
           </div>
           <div className="flex items-center gap-2">
             <span className="text-base font-bold tracking-tight text-white">Unisole</span>
-            <span className="rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-indigo-300 ring-1 ring-indigo-400/30">
-              {isAdmin ? "STUDIO" : "LMS v2"}
+            <span
+              className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold tracking-wider ring-1 ${
+                isMentor
+                  ? "bg-teal-500/20 text-teal-300 ring-teal-400/30"
+                  : "bg-indigo-500/20 text-indigo-300 ring-indigo-400/30"
+              }`}
+            >
+              {badgeText}
             </span>
           </div>
         </div>
 
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-3 py-1 text-[11px] font-medium text-zinc-300 ring-1 ring-white/10 backdrop-blur-sm">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          {isAdmin ? "Command Center v2" : "Cohort 2026 Live"}
+          {statusText}
         </span>
       </div>
 
       {/* Center Editorial Headline + Floating Product Card */}
       <div className="relative z-10 my-auto py-8 space-y-8 max-w-xl">
         <div className="space-y-4">
-          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-300">
+          <div
+            className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+              isMentor ? "text-teal-300" : "text-indigo-300"
+            }`}
+          >
             <Sparkles className="h-3.5 w-3.5" />
-            <span>
-              {isAdmin
-                ? "Built for mentors, supervisors, authors & academic ops"
-                : "Industry-aligned AI & Engineering pathways"}
-            </span>
+            <span>{eyebrowText}</span>
           </div>
           <h2 className="text-4xl xl:text-[44px] font-bold tracking-[-0.03em] leading-[1.08] text-white">
             {isAdmin ? (
               <>
-                Run cohorts with
+                Manage your LMS with
                 <br />
                 <span className="bg-gradient-to-r from-indigo-300 via-violet-300 to-cyan-200 bg-clip-text text-transparent">
-                  precision &amp; speed.
+                  total clarity &amp; control.
+                </span>
+              </>
+            ) : isMentor ? (
+              <>
+                Guide every cohort
+                <br />
+                <span className="bg-gradient-to-r from-teal-300 via-emerald-300 to-cyan-200 bg-clip-text text-transparent">
+                  with real impact.
                 </span>
               </>
             ) : (
               <>
-                Build real AI skills
+                Welcome to your
                 <br />
                 <span className="bg-gradient-to-r from-indigo-300 via-violet-300 to-white bg-clip-text text-transparent">
-                  that get you hired.
+                  learning journey.
                 </span>
               </>
             )}
           </h2>
           <p className="text-sm leading-relaxed text-zinc-400 max-w-md">
             {isAdmin
-              ? "Manage batches, review student logbooks and submissions, monitor live attendance, and coordinate mentors from one calm workspace."
-              : "Structured weekly modules, hands-on projects, live mentor sessions, daily logbooks, and instant Telegram alerts — all in one fast workspace."}
+              ? "Oversee batches, mentors, students, live attendance, and platform operations from the Admin Control Center."
+              : isMentor
+              ? "Review student assignments and daily logbooks, run live sessions, and track your assigned batches effortlessly."
+              : "Structured weekly modules, hands-on projects, live mentor sessions, daily logbooks, and instant updates — all in one place."}
           </p>
         </div>
 
@@ -108,15 +142,19 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" 
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-                {isAdmin ? "Live Workspace Snapshot" : "Your Learning Snapshot"}
+                {isStaff ? "Live Workspace Snapshot" : "Your Learning Snapshot"}
               </p>
               <p className="text-sm font-semibold text-white mt-0.5">
-                {isAdmin ? "Cohort Health & Reviews" : "AI Agent Engineering Track"}
+                {isAdmin
+                  ? "Platform Health & Operations"
+                  : isMentor
+                  ? "Cohort Reviews & Attendance"
+                  : "AI Agent Engineering Track"}
               </p>
             </div>
             <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-300 ring-1 ring-emerald-400/20 tabular-nums">
               <ArrowUpRight className="h-3 w-3" />
-              {isAdmin ? "+18.4%" : "78% Done"}
+              {isStaff ? "+18.4%" : "78% Done"}
             </span>
           </div>
 
@@ -126,7 +164,11 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" 
                 key={i}
                 style={{ height: `${h}%` }}
                 className={`flex-1 rounded-sm transition-all duration-500 ${
-                  i >= 9 ? "bg-gradient-to-t from-indigo-600 to-indigo-300" : "bg-white/15"
+                  i >= 9
+                    ? isMentor
+                      ? "bg-gradient-to-t from-teal-600 to-emerald-300"
+                      : "bg-gradient-to-t from-indigo-600 to-indigo-300"
+                    : "bg-white/15"
                 }`}
               />
             ))}
@@ -138,6 +180,12 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" 
                   { k: "Active Learners", v: "1,240+" },
                   { k: "Avg. Review Time", v: "< 4 hrs" },
                   { k: "Verified Certs", v: "100% QR" },
+                ]
+              : isMentor
+              ? [
+                  { k: "Active Batches", v: "Live" },
+                  { k: "Student Reviews", v: "1-on-1" },
+                  { k: "Attendance", v: "Real-time" },
                 ]
               : [
                   { k: "Active Modules", v: "12 Weeks" },
