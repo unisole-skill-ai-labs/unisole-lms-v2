@@ -14,6 +14,7 @@ import { homePathForPersona } from "@/lib/v2Mappers";
 import type { PersonaRole } from "@/types/lms";
 import { AdminLoginScreen } from "@/pages/auth/AdminLoginScreen";
 import { LoginScreen } from "@/pages/auth/LoginScreen";
+import { SsoCallbackScreen } from "@/pages/auth/SsoCallbackScreen";
 import { AdminDashboardScreen } from "@/pages/admin/AdminDashboardScreen";
 import {
   AddMentorScreen,
@@ -191,6 +192,10 @@ const AppRoutes: React.FC = () => {
     }
   };
 
+  if (!isMockMode && location.pathname === "/sso") {
+    return <SsoCallbackScreen />;
+  }
+
   if (!isMockMode && authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600">
@@ -222,6 +227,7 @@ const AppRoutes: React.FC = () => {
             />
           }
         />
+        <Route path="/sso" element={<SsoCallbackScreen />} />
         <Route path="*" element={<UnauthRedirect />} />
       </Routes>
     );
