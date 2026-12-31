@@ -464,6 +464,12 @@ export const StudentProfileSettingsScreen: React.FC = () => {
           {hasRoll ? student.rollNumber : "Not assigned yet"}
         </p>
         <p>
+          <strong className="text-slate-900">Enrolled Course:</strong>{" "}
+          {student.enrolledCourses && student.enrolledCourses.length > 0
+            ? student.enrolledCourses.map((c) => c.title).join(", ")
+            : student.enrolledCourseTitle || batch?.pathway || "Not enrolled yet"}
+        </p>
+        <p>
           <strong className="text-slate-900">Batch:</strong>{" "}
           {batch ? batch.name : "Not assigned yet"}
         </p>

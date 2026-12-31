@@ -518,6 +518,17 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           const batchObj = dash?.batch ? mapApiBatch(dash.batch) : null;
           const batchId = batchObj?.id || "";
 
+          const enrolledCourses: Array<{ id: string; title: string; source?: string }> =
+            Array.isArray(dash?.enrolledCourses)
+              ? dash.enrolledCourses.filter((c: any) => c && c.title)
+              : [];
+          const enrolledCourseTitle: string | null =
+            enrolledCourses[0]?.title ||
+            dash?.student?.enrolledCourseTitle ||
+            dash?.student?.selectedPathwayTitle ||
+            batchObj?.pathway ||
+            null;
+
           const studentRecord: Student = {
             id: user.id,
             name: dash?.student?.name || user.name || "Student",
@@ -526,6 +537,8 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             rollNumber: dash?.student?.rollNumber || "—",
             collegeName: dash?.student?.collegeName || batchObj?.collegeName || "—",
             batchId,
+            enrolledCourseTitle,
+            enrolledCourses,
             attendanceRate:
               dash?.attendanceRate !== undefined && dash?.attendanceRate !== null
                 ? Number(dash.attendanceRate)
@@ -857,20 +870,24 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           localStorage.setItem(ADMIN_BACKUP_TOKEN_KEY, previousToken);
         }
         setStoredToken(nextToken);
+        setDataLoading(true);
         return v2Api
           .me()
-          .then((u) => {
+          .then(async (u) => {
             setAuthUser(u);
             setMasqueradeStudentId(studentId);
             setActiveStudentId(studentId);
             setPersona("student");
             clearAllSlices();
-            void loadLiveData(u, "student");
+            await loadLiveData(u, "student");
           })
           .catch((meErr) => {
             if (previousToken) setStoredToken(previousToken);
             if (typeof window !== "undefined") localStorage.removeItem(ADMIN_BACKUP_TOKEN_KEY);
             throw meErr;
+          })
+          .finally(() => {
+            setDataLoading(false);
           });
       })
       .catch((err: any) => {
