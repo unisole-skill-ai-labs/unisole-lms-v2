@@ -101,9 +101,22 @@ export const StudentDashboardScreen: React.FC = () => {
   const hasCollege = Boolean(student.collegeName && student.collegeName !== "—");
   const hasRoll = Boolean(student.rollNumber && student.rollNumber !== "—");
 
+  const courseLabel =
+    student.enrolledCourses && student.enrolledCourses.length > 0
+      ? student.enrolledCourses.map((c) => c.title).join(", ")
+      : student.enrolledCourseTitle || batch?.pathway || null;
+
   const subtitleParts = batch
-    ? [`${batch.name}`, `Mentor: ${mentorName}`, hasCollege ? student.collegeName : null].filter(Boolean)
-    : ["Not assigned to a batch yet", hasCollege ? student.collegeName : null].filter(Boolean);
+    ? [
+        batch.name,
+        courseLabel ? `Course: ${courseLabel}` : null,
+        `Mentor: ${mentorName}`,
+        hasCollege ? student.collegeName : null,
+      ].filter(Boolean)
+    : [
+        courseLabel ? `Course: ${courseLabel}` : "Not assigned to a batch yet",
+        hasCollege ? student.collegeName : null,
+      ].filter(Boolean);
 
   return (
     <div

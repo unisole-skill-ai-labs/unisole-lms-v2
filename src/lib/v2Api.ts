@@ -162,6 +162,38 @@ export const v2Api = {
   // Health
   health: () => request<{ status: string; apiVersion: string }>("/api/v2/health"),
 
+  // Admin Overview (single aggregated call — replaces N+1 batch hydration on boot)
+  getAdminOverview: () =>
+    request<{
+      stats: {
+        activeMentors: number;
+        totalMentors: number;
+        activeBatches: number;
+        totalBatches: number;
+        totalStudents: number;
+        telegramVerified: number;
+        pendingLogsCount: number;
+        pendingSubsCount: number;
+      };
+      pendingLogs: Array<{
+        id: string;
+        batchId: string;
+        studentId: string;
+        studentName?: string;
+        title?: string;
+        hours: number;
+        date: string;
+      }>;
+      pendingSubmissions: Array<{
+        id: string;
+        assignmentId: string;
+        studentId: string;
+        studentName?: string;
+        batchId?: string | null;
+        submittedAt: string;
+      }>;
+    }>("/api/v2/admin/overview"),
+
   // Auth
   getAuthMethods: () =>
     USE_MOCK_DATA
