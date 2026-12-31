@@ -119,8 +119,14 @@ export const AddStudentToBatchScreen: React.FC = () => {
 
   const [collegeFilter, setCollegeFilter] = useState("");
   const [programFilter, setProgramFilter] = useState("");
-  const [searchFilter, setSearchFilter] = useState("");
-  const [includeUnpaid, setIncludeUnpaid] = useState(false);
+  const [fieldFilter, setFieldFilter] = useState("");
+  const [topicOptions, setTopicOptions] = useState<string[]>([
+    "Generative AI",
+    "Data Engineering",
+    "Agentic AI",
+    "Computer Vision",
+    "Machine Learning in Industry",
+  ]);
   const [candidates, setCandidates] = useState<CandidateRow[]>([]);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -138,20 +144,26 @@ export const AddStudentToBatchScreen: React.FC = () => {
   const [collegeName, setCollegeName] = useState("");
 
   useEffect(() => {
+    if (USE_MOCK_DATA) return;
+    v2Api
+      .listInternshipTopics()
+      .then((res) => {
+        if (Array.isArray(res.topics) && res.topics.length > 0) {
+          setTopicOptions(res.topics);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (!batch) return;
     if (USE_MOCK_DATA) {
       const cQ = collegeFilter.trim().toLowerCase();
-      const sQ = searchFilter.trim().toLowerCase();
+      const fQ = fieldFilter.trim().toLowerCase();
       const mockList: CandidateRow[] = students
         .filter((s) => s.batchId !== batch.id)
         .filter((s) => (!cQ ? true : s.collegeName.toLowerCase().includes(cQ)))
-        .filter((s) =>
-          !sQ
-            ? true
-            : s.name.toLowerCase().includes(sQ) ||
-              s.rollNumber.toLowerCase().includes(sQ) ||
-              s.phone.toLowerCase().includes(sQ)
-        )
+        .filter((_s) => (!fQ ? true : (batch.pathway || "").toLowerCase().includes(fQ)))
         .map((s) => ({
           userId: s.id,
           name: s.name,
@@ -171,8 +183,7 @@ export const AddStudentToBatchScreen: React.FC = () => {
       .listUnassignedStudents(batch.id, {
         college: collegeFilter || undefined,
         program: programFilter || undefined,
-        search: searchFilter || undefined,
-        includeUnpaid,
+        field: fieldFilter || undefined,
       })
       .then((res) => {
         if (!cancelled) setCandidates(res.students || []);
@@ -187,7 +198,7 @@ export const AddStudentToBatchScreen: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [batch?.id, collegeFilter, programFilter, searchFilter, includeUnpaid, students]);
+  }, [batch?.id, collegeFilter, programFilter, fieldFilter, students]);
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
@@ -306,20 +317,26 @@ export const AddStudentToBatchScreen: React.FC = () => {
           </div>
           <div>
             <label className="block text-[11px] font-semibold text-slate-600">
-              Search Name / Roll / Phone
+              Field / Topic
             </label>
             <input
               type="text"
-              value={searchFilter}
-              onChange={(e) => setSearchFilter(e.target.value)}
-              placeholder="Search..."
+              list="batch-topic-options"
+              value={fieldFilter}
+              onChange={(e) => setFieldFilter(e.target.value)}
+              placeholder="e.g. Generative AI, Data Engineering..."
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
             />
+            <datalist id="batch-topic-options">
+              {topicOptions.map((topic) => (
+                <option key={topic} value={topic} />
+              ))}
+            </datalist>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -329,15 +346,9 @@ export const AddStudentToBatchScreen: React.FC = () => {
               />
               Select All ({candidates.length})
             </label>
-            <label className="inline-flex items-center gap-2 text-xs text-slate-500 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeUnpaid}
-                onChange={(e) => setIncludeUnpaid(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
-              />
-              Include unpaid registrations
-            </label>
+            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+              Paid students only
+            </span>
           </div>
           <button
             type="button"
@@ -360,7 +371,7 @@ export const AddStudentToBatchScreen: React.FC = () => {
             <div className="p-6 text-center text-xs text-slate-500">Loading students...</div>
           ) : candidates.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500">
-              No matching unassigned students found. Try clearing filters or enabling "Include unpaid".
+              No matching paid unassigned students found. Try clearing filters.
             </div>
           ) : (
             candidates.map((c) => {
