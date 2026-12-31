@@ -328,6 +328,7 @@ interface LmsStoreContextValue {
   ) => void;
   logout: () => "/login" | "/admin/login";
   refreshLiveData: () => Promise<void>;
+  syncBatchRoster: (batchId: string) => Promise<void>;
   mentors: Mentor[];
   batches: Batch[];
   students: Student[];
@@ -349,7 +350,7 @@ interface LmsStoreContextValue {
   updateBatchInfo: (batchId: string, patch: Partial<Pick<Batch, "name" | "schedule" | "status" | "capacity">>) => Promise<void>;
   addStudentToBatch: (batchId: string, input: { name: string; phone: string; email: string; rollNumber: string; collegeName: string }) => Promise<Student>;
   assignExistingStudentsToBatch: (batchId: string, userIds: string[]) => Promise<void>;
-  removeStudentFromBatch: (studentId: string) => void;
+  removeStudentFromBatch: (studentId: string, batchId?: string) => void;
   scheduleLecture: (batchId: string, input: { title: string; date: string; time: string; durationMins: number; videoUrl?: string; description?: string }) => Promise<Lecture>;
   uploadStudyMaterial: (batchId: string, input: { title: string; type: StudyMaterial["type"]; sizeLabel: string; url?: string; content?: string; file?: File }) => Promise<StudyMaterial>;
   createAssignment: (batchId: string, input: { title: string; dueDate: string; maxMarks: number; description: string; attachmentUrl?: string }) => Promise<Assignment>;
@@ -525,39 +526,53 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             setActiveMentorId(mappedMentors[0].id);
           }
 
-          // Hydrate rosters + operational data across all visible batches (capped at 25)
-          const targetBatches = mappedBatches.slice(0, 25);
-          const batchDataResults = await Promise.all(
-            targetBatches.map(async (batch) => {
-              const [stuRes, lecRes, matRes, asgRes, subRes, logRes, msgRes, bcRes] =
-                await Promise.all([
-                  v2Api.getBatchStudents(batch.id).catch(() => ({ students: [] })),
-                  v2Api.getBatchLectures(batch.id).catch(() => ({ lectures: [] })),
-                  v2Api.getBatchMaterials(batch.id).catch(() => ({ materials: [] })),
-                  v2Api.getBatchAssignments(batch.id).catch(() => ({ assignments: [] })),
-                  v2Api.getBatchSubmissions(batch.id).catch(() => ({ submissions: [] })),
-                  v2Api.getBatchLogbooks(batch.id).catch(() => ({ entries: [] })),
-                  v2Api.getBatchMessages(batch.id).catch(() => ({ messages: [] })),
-                  v2Api.getBatchBroadcasts(batch.id).catch(() => ({ broadcasts: [] })),
-                ]);
-              return {
-                students: (stuRes.students || []).map((s: any) => mapApiStudent(s, batch.id)),
-                lectures: (lecRes.lectures || []).map((l: any) => mapApiLecture(l, batch.id)),
-                materials: (matRes.materials || []).map((m: any) => mapApiMaterial(m, batch.id)),
-                assignments: (asgRes.assignments || []).map((a: any) =>
-                  mapApiAssignment(a, batch.id)
-                ),
-                submissions: (subRes.submissions || []).map(mapApiSubmission),
-                logs: (logRes.entries || []).map((e: any) => mapApiLogEntry(e, batch.id)),
-                messages: (msgRes.messages || []).map((m: any) =>
-                  mapApiMessage(m, batch.id, String(m.studentId || ""))
-                ),
-                broadcasts: (bcRes.broadcasts || []).map((b: any) =>
-                  mapApiBroadcast(b, batch.id)
-                ),
-              };
-            })
-          );
+          // Hydrate rosters + operational data across ALL visible batches in chunks of 8
+          const batchDataResults: Array<{
+            students: Student[];
+            lectures: Lecture[];
+            materials: StudyMaterial[];
+            assignments: Assignment[];
+            submissions: AssignmentSubmission[];
+            logs: DailyLogEntry[];
+            messages: ChatMessage[];
+            broadcasts: Broadcast[];
+          }> = [];
+          const CHUNK_SIZE = 8;
+          for (let i = 0; i < mappedBatches.length; i += CHUNK_SIZE) {
+            const chunk = mappedBatches.slice(i, i + CHUNK_SIZE);
+            const chunkResults = await Promise.all(
+              chunk.map(async (batch) => {
+                const [stuRes, lecRes, matRes, asgRes, subRes, logRes, msgRes, bcRes] =
+                  await Promise.all([
+                    v2Api.getBatchStudents(batch.id).catch(() => ({ students: [] })),
+                    v2Api.getBatchLectures(batch.id).catch(() => ({ lectures: [] })),
+                    v2Api.getBatchMaterials(batch.id).catch(() => ({ materials: [] })),
+                    v2Api.getBatchAssignments(batch.id).catch(() => ({ assignments: [] })),
+                    v2Api.getBatchSubmissions(batch.id).catch(() => ({ submissions: [] })),
+                    v2Api.getBatchLogbooks(batch.id).catch(() => ({ entries: [] })),
+                    v2Api.getBatchMessages(batch.id).catch(() => ({ messages: [] })),
+                    v2Api.getBatchBroadcasts(batch.id).catch(() => ({ broadcasts: [] })),
+                  ]);
+                return {
+                  students: (stuRes.students || []).map((s: any) => mapApiStudent(s, batch.id)),
+                  lectures: (lecRes.lectures || []).map((l: any) => mapApiLecture(l, batch.id)),
+                  materials: (matRes.materials || []).map((m: any) => mapApiMaterial(m, batch.id)),
+                  assignments: (asgRes.assignments || []).map((a: any) =>
+                    mapApiAssignment(a, batch.id)
+                  ),
+                  submissions: (subRes.submissions || []).map(mapApiSubmission),
+                  logs: (logRes.entries || []).map((e: any) => mapApiLogEntry(e, batch.id)),
+                  messages: (msgRes.messages || []).map((m: any) =>
+                    mapApiMessage(m, batch.id, String(m.studentId || ""))
+                  ),
+                  broadcasts: (bcRes.broadcasts || []).map((b: any) =>
+                    mapApiBroadcast(b, batch.id)
+                  ),
+                };
+              })
+            );
+            batchDataResults.push(...chunkResults);
+          }
 
           const allStudents = batchDataResults.flatMap((r) => r.students);
           setStudents(allStudents);
@@ -685,6 +700,20 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await loadLiveData(authUser, persona);
     }
   };
+
+  const syncBatchRoster = useCallback(async (batchId: string) => {
+    if (USE_MOCK_DATA || !batchId) return;
+    try {
+      const stuRes = await v2Api.getBatchStudents(batchId);
+      const mapped = (stuRes.students || []).map((s: any) => mapApiStudent(s, batchId));
+      setStudents((prev) => [...prev.filter((s) => s.batchId !== batchId), ...mapped]);
+      setBatches((prev) =>
+        prev.map((b) => (b.id === batchId ? { ...b, studentCount: mapped.length } : b))
+      );
+    } catch {
+      // Keep existing state if transient network error occurs
+    }
+  }, []);
 
   const startMasquerade = (studentId: string, returnPath?: string) => {
     if (returnPath) {
@@ -991,21 +1020,39 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (userIds.length === 0) return;
     if (!USE_MOCK_DATA) {
       await v2Api.assignStudentsToBatch(batchId, userIds);
-      await refreshLiveData();
+      await syncBatchRoster(batchId);
+      void refreshLiveData();
       return;
     }
     const idSet = new Set(userIds);
     setStudents((prev) => prev.map((s) => (idSet.has(s.id) ? { ...s, batchId } : s)));
   };
 
-  const removeStudentFromBatch = (studentId: string) => {
-    const target = students.find((s) => s.id === studentId);
-    setStudents((prev) => prev.filter((s) => s.id !== studentId));
-    if (!USE_MOCK_DATA && target?.batchId) {
-      v2Api.removeStudentFromBatch(target.batchId, studentId).catch((err: any) => {
-        setApiError(err?.message || "Failed to remove student from batch.");
-        if (authUser) void loadLiveData(authUser, persona);
-      });
+  const removeStudentFromBatch = (studentId: string, explicitBatchId?: string) => {
+    const target = students.find(
+      (s) => s.id === studentId && (!explicitBatchId || s.batchId === explicitBatchId)
+    );
+    const resolvedBatchId = explicitBatchId || target?.batchId;
+    setStudents((prev) =>
+      prev.filter((s) => !(s.id === studentId && (!resolvedBatchId || s.batchId === resolvedBatchId)))
+    );
+    if (resolvedBatchId) {
+      setBatches((prev) =>
+        prev.map((b) =>
+          b.id === resolvedBatchId && b.studentCount !== undefined
+            ? { ...b, studentCount: Math.max(0, b.studentCount - 1) }
+            : b
+        )
+      );
+    }
+    if (!USE_MOCK_DATA && resolvedBatchId) {
+      v2Api
+        .removeStudentFromBatch(resolvedBatchId, studentId)
+        .then(() => syncBatchRoster(resolvedBatchId))
+        .catch((err: any) => {
+          setApiError(err?.message || "Failed to remove student from batch.");
+          void syncBatchRoster(resolvedBatchId);
+        });
     }
   };
 
@@ -1412,6 +1459,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         handleLoginSuccess,
         logout,
         refreshLiveData,
+        syncBatchRoster,
         mentors,
         batches,
         students,

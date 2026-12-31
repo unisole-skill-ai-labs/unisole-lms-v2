@@ -8,10 +8,16 @@ import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 
 export const BatchStudentsListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, persona, isMockMode } = useLmsStore();
+  const { batches, students, persona, isMockMode, syncBatchRoster } = useLmsStore();
   const [query, setQuery] = useState("");
   const batch = batches.find((b) => b.id === batchId);
   const isAdmin = isMockMode || persona === "admin";
+
+  useEffect(() => {
+    if (!USE_MOCK_DATA && batchId) {
+      void syncBatchRoster(batchId);
+    }
+  }, [batchId, syncBatchRoster]);
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -136,7 +142,9 @@ export const AddStudentToBatchScreen: React.FC = () => {
   const { batches, students, addStudentToBatch, assignExistingStudentsToBatch, updateBatchInfo } = useLmsStore();
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
-  const currentEnrolledCount = batch ? students.filter((s) => s.batchId === batch.id).length : 0;
+  const currentEnrolledCount = batch
+    ? batch.studentCount ?? students.filter((s) => s.batchId === batch.id).length
+    : 0;
 
   const [collegeFilter, setCollegeFilter] = useState("");
   const [programFilter, setProgramFilter] = useState("");
@@ -648,9 +656,15 @@ export const AddStudentToBatchScreen: React.FC = () => {
 
 export const RemoveStudentFromBatchScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, removeStudentFromBatch } = useLmsStore();
+  const { batches, students, removeStudentFromBatch, syncBatchRoster } = useLmsStore();
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
+
+  useEffect(() => {
+    if (!USE_MOCK_DATA && batchId) {
+      void syncBatchRoster(batchId);
+    }
+  }, [batchId, syncBatchRoster]);
   const batchStudents = students.filter((s) => s.batchId === batchId);
   const [selectedId, setSelectedId] = useState(batchStudents[0]?.id || "");
   const [confirmed, setConfirmed] = useState(false);
@@ -672,7 +686,7 @@ export const RemoveStudentFromBatchScreen: React.FC = () => {
         onSubmit={(e) => {
           e.preventDefault();
           if (!effectiveSelectedId || !confirmed) return;
-          removeStudentFromBatch(effectiveSelectedId);
+          removeStudentFromBatch(effectiveSelectedId, batch.id);
           navigate(`/batches/${batch.id}/students`);
         }}
         className="space-y-4 rounded-xl border border-rose-200 bg-white p-6 shadow-sm"
