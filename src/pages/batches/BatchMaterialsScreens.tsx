@@ -3,7 +3,24 @@ import { ChevronDown, ChevronUp, ExternalLink, FileText, Upload } from "lucide-r
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
+import { v2Api } from "@/lib/v2Api";
 import type { StudyMaterial } from "@/types/lms";
+
+function inferFormatFromFileName(name: string): StudyMaterial["type"] {
+  const ext = name.split(".").pop()?.toLowerCase() || "";
+  if (ext === "pdf") return "PDF";
+  if (["ppt", "pptx"].includes(ext)) return "Slides";
+  if (["mp4"].includes(ext)) return "Video";
+  if (["py", "js", "ts", "jsx", "tsx", "java", "c", "cpp", "sql", "html", "css", "json", "zip"].includes(ext)) {
+    return "Code";
+  }
+  return "Document";
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
 
 export const StudyMaterialListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
@@ -87,17 +104,27 @@ export const StudyMaterialListScreen: React.FC = () => {
                     </div>
                   </button>
                   <div className="flex items-center justify-end gap-2 pl-[54px] sm:pl-0 shrink-0">
-                    {firstUrl && (
-                      <a
-                        href={firstUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Open
-                      </a>
-                    )}
+                    {firstUrl &&
+                      (firstUrl.startsWith("/api/v2/materials/") ? (
+                        <button
+                          type="button"
+                          onClick={() => void v2Api.openAuthorizedFile(firstUrl, mat.title)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Open
+                        </button>
+                      ) : (
+                        <a
+                          href={firstUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          Open
+                        </a>
+                      ))}
                     <StatusBadge label={mat.type} tone="info" />
                     {hasDetails && (
                       <button
@@ -120,18 +147,30 @@ export const StudyMaterialListScreen: React.FC = () => {
                     )}
                     {mat.resources && mat.resources.length > 0 && (
                       <div className="flex flex-wrap gap-2">
-                        {mat.resources.map((r, i) => (
-                          <a
-                            key={i}
-                            href={r.url}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            <span>{r.title || r.url}</span>
-                          </a>
-                        ))}
+                        {mat.resources.map((r, i) =>
+                          r.url?.startsWith("/api/v2/materials/") ? (
+                            <button
+                              key={i}
+                              type="button"
+                              onClick={() => void v2Api.openAuthorizedFile(r.url, r.title || mat.title)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>{r.title || r.url}</span>
+                            </button>
+                          ) : (
+                            <a
+                              key={i}
+                              href={r.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>{r.title || r.url}</span>
+                            </a>
+                          )
+                        )}
                       </div>
                     )}
                   </div>
@@ -156,22 +195,35 @@ export const UploadStudyMaterialScreen: React.FC = () => {
   const [sizeLabel, setSizeLabel] = useState("1.5 MB");
   const [url, setUrl] = useState("");
   const [content, setContent] = useState("");
+  const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = e.target.files?.[0];
+    if (!picked) return;
+    setFile(picked);
+    if (!title.trim()) {
+      setTitle(picked.name.replace(/\.[^.]+$/, ""));
+    }
+    setType(inferFormatFromFileName(picked.name));
+    setSizeLabel(formatBytes(picked.size));
+    setErrorMsg("");
+  };
+
   return (
     <div className="max-w-xl space-y-6">
       <BackLink to={`/batches/${batch.id}/materials`} label="Back to Study Material" />
-      <PageHeader title="Upload Study Material" subtitle={`Share a resource with ${batch.name}.`} />
+      <PageHeader title="Upload Study Material" subtitle={`Share a local file, link, or notes with ${batch.name}.`} />
 
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           if (!title.trim()) return;
-          if (!url.trim() && !content.trim()) {
-            setErrorMsg("Provide either a resource URL or notes content.");
+          if (!file && !url.trim() && !content.trim()) {
+            setErrorMsg("Upload a local file, provide a resource URL, or add notes.");
             return;
           }
           setSubmitting(true);
@@ -181,7 +233,8 @@ export const UploadStudyMaterialScreen: React.FC = () => {
               title,
               type,
               sizeLabel,
-              url: url.trim() || undefined,
+              file: file || undefined,
+              url: file ? undefined : url.trim() || undefined,
               content: content.trim() || undefined,
             });
             navigate(`/batches/${batch.id}/materials`);
@@ -196,6 +249,38 @@ export const UploadStudyMaterialScreen: React.FC = () => {
         {errorMsg && (
           <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{errorMsg}</p>
         )}
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">
+            Upload Local File (PDF, Slides, Docs, Code, ZIP, Images, MP4 — max 25 MB)
+          </label>
+          <div className="mt-1.5 flex flex-wrap items-center gap-3">
+            <label
+              htmlFor="mat-file"
+              className="inline-flex flex-1 min-w-[200px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-indigo-300 bg-indigo-50/50 px-4 py-3 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+            >
+              <Upload className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                {file ? `${file.name} (${formatBytes(file.size)})` : "Choose file from computer"}
+              </span>
+              <input
+                id="mat-file"
+                type="file"
+                accept=".pdf,.ppt,.pptx,.doc,.docx,.txt,.md,.csv,.xls,.xlsx,.json,.zip,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.jsx,.tsx,.java,.c,.cpp,.sql,.html,.css,.mp4"
+                onChange={handleFileChange}
+                className="sr-only"
+              />
+            </label>
+            {file && (
+              <button
+                type="button"
+                onClick={() => setFile(null)}
+                className="text-xs font-medium text-slate-500 hover:text-rose-600"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
         <div>
           <label htmlFor="mat-title" className="block text-xs font-semibold text-slate-700">
             Material Title *

@@ -130,7 +130,8 @@ export interface ChatMessage {
   id: string;
   batchId: string;
   studentId: string;
-  senderRole: "mentor" | "student";
+  senderRole: "mentor" | "admin" | "student";
+  channel?: "mentor" | "admin";
   senderName: string;
   text: string;
   attachmentLabel?: string;

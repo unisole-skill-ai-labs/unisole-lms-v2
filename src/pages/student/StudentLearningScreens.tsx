@@ -415,15 +415,26 @@ export const MaterialViewerDownloadScreen: React.FC = () => {
         subtitle={`${mat.type} · ${mat.sizeLabel} · ${mat.uploadedBy}`}
         actions={
           firstResource?.url ? (
-            <a
-              href={firstResource.url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Open Resource
-            </a>
+            firstResource.url.startsWith("/api/v2/materials/") ? (
+              <button
+                type="button"
+                onClick={() => void v2Api.openAuthorizedFile(firstResource.url, firstResource.title || mat.title)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Open / Download File
+              </button>
+            ) : (
+              <a
+                href={firstResource.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Open Resource
+              </a>
+            )
           ) : (
             <button
               type="button"
@@ -444,18 +455,30 @@ export const MaterialViewerDownloadScreen: React.FC = () => {
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Attached Resources
             </p>
-            {mat.resources.map((r, i) => (
-              <a
-                key={i}
-                href={r.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
-              >
-                <span className="truncate">{r.title || r.url}</span>
-                <ExternalLink className="h-4 w-4 shrink-0" />
-              </a>
-            ))}
+            {mat.resources.map((r, i) =>
+              r.url?.startsWith("/api/v2/materials/") ? (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => void v2Api.openAuthorizedFile(r.url, r.title || mat.title)}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+                >
+                  <span className="truncate">{r.title || mat.title}</span>
+                  <Download className="h-4 w-4 shrink-0" />
+                </button>
+              ) : (
+                <a
+                  key={i}
+                  href={r.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+                >
+                  <span className="truncate">{r.title || r.url}</span>
+                  <ExternalLink className="h-4 w-4 shrink-0" />
+                </a>
+              )
+            )}
           </div>
         )}
       </div>

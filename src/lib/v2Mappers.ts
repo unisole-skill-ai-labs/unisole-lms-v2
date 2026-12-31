@@ -310,14 +310,14 @@ export function mapApiMessage(
   fallbackStudentId: string
 ): ChatMessage {
   const iso = String(raw.sentAt || raw.created_at || "");
+  const rawRole = String(raw.senderRole || raw.sender_role || "").toLowerCase();
+  const rawChannel = String(raw.channel || "MENTOR").toLowerCase();
   return {
     id: String(raw.id || `msg_${Date.now()}`),
     batchId: String(raw.batchId || raw.batch_id || fallbackBatchId),
     studentId: String(raw.studentId || raw.student_user_id || fallbackStudentId),
-    senderRole:
-      String(raw.senderRole || raw.sender_role || "").toLowerCase() === "student"
-        ? "student"
-        : "mentor",
+    senderRole: rawRole === "student" ? "student" : rawRole === "admin" ? "admin" : "mentor",
+    channel: rawChannel === "admin" ? "admin" : "mentor",
     senderName: String(raw.senderName || raw.sender_name || "User"),
     text: String(raw.text || raw.message || ""),
     attachmentLabel: raw.attachmentLabel || raw.attachment_label || undefined,

@@ -349,12 +349,12 @@ interface LmsStoreContextValue {
   assignExistingStudentsToBatch: (batchId: string, userIds: string[]) => Promise<void>;
   removeStudentFromBatch: (studentId: string) => void;
   scheduleLecture: (batchId: string, input: { title: string; date: string; time: string; durationMins: number; videoUrl?: string; description?: string }) => Promise<Lecture>;
-  uploadStudyMaterial: (batchId: string, input: { title: string; type: StudyMaterial["type"]; sizeLabel: string; url?: string; content?: string }) => Promise<StudyMaterial>;
+  uploadStudyMaterial: (batchId: string, input: { title: string; type: StudyMaterial["type"]; sizeLabel: string; url?: string; content?: string; file?: File }) => Promise<StudyMaterial>;
   createAssignment: (batchId: string, input: { title: string; dueDate: string; maxMarks: number; description: string; attachmentUrl?: string }) => Promise<Assignment>;
   markLectureHasTranscript: (lectureId: string, summary: string) => void;
   reviewSubmission: (submissionId: string, status: AssignmentSubmission["status"], marks?: number, revisionNote?: string) => void;
   reviewLogEntry: (logId: string, status: DailyLogEntry["status"], revisionNote?: string) => void;
-  sendChatMessage: (batchId: string, studentId: string, senderRole: "mentor" | "student", text: string, attachmentLabel?: string) => void;
+  sendChatMessage: (batchId: string, studentId: string, senderRole: "mentor" | "admin" | "student", text: string, attachmentLabel?: string, channel?: "mentor" | "admin") => void;
   createBroadcast: (batchId: string, input: { title: string; message: string; channel: Broadcast["channel"] }) => Promise<Broadcast>;
   submitAssignment: (assignmentId: string, studentId: string, artifactUrl: string) => void;
   saveStudentLogEntry: (input: { id?: string; studentId: string; batchId: string; date: string; mode: DailyLogEntry["mode"]; hours: number; summary: string }) => Promise<DailyLogEntry>;
@@ -991,15 +991,21 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const uploadStudyMaterial = async (
     batchId: string,
-    input: { title: string; type: StudyMaterial["type"]; sizeLabel: string; url?: string; content?: string }
+    input: { title: string; type: StudyMaterial["type"]; sizeLabel: string; url?: string; content?: string; file?: File }
   ): Promise<StudyMaterial> => {
     if (!USE_MOCK_DATA) {
-      const res = await v2Api.createMaterial(batchId, {
-        title: input.title.trim(),
-        type: input.type,
-        url: input.url?.trim() || undefined,
-        content: input.content?.trim() || undefined,
-      });
+      const res = input.file
+        ? await v2Api.uploadMaterialFile(batchId, input.file, {
+            title: input.title.trim(),
+            type: input.type,
+            content: input.content?.trim() || undefined,
+          })
+        : await v2Api.createMaterial(batchId, {
+            title: input.title.trim(),
+            type: input.type,
+            url: input.url?.trim() || undefined,
+            content: input.content?.trim() || undefined,
+          });
       const created = mapApiMaterial(res.material, batchId);
       setMaterials((prev) => [created, ...prev]);
       return created;
@@ -1010,7 +1016,11 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       title: input.title.trim(),
       type: input.type,
       content: input.content?.trim() || undefined,
-      resources: input.url?.trim() ? [{ title: input.title.trim(), url: input.url.trim(), type: input.type }] : [],
+      resources: input.file
+        ? [{ title: input.file.name, url: "", type: input.type }]
+        : input.url?.trim()
+        ? [{ title: input.title.trim(), url: input.url.trim(), type: input.type }]
+        : [],
       uploadedBy: authUser?.name || "Admin",
       uploadedAt: new Date().toISOString().slice(0, 10),
       sizeLabel: input.sizeLabel.trim() || "1.2 MB",
@@ -1131,12 +1141,15 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const sendChatMessage = (
     batchId: string,
     studentId: string,
-    senderRole: "mentor" | "student",
+    senderRole: "mentor" | "admin" | "student",
     text: string,
-    attachmentLabel?: string
+    attachmentLabel?: string,
+    channel: "mentor" | "admin" = "mentor"
   ) => {
     const senderName =
-      senderRole === "mentor"
+      senderRole === "admin"
+        ? authUser?.name || "Admin"
+        : senderRole === "mentor"
         ? authUser?.name || mentors.find((m) => m.id === activeMentorId)?.name || "Mentor"
         : authUser?.name || students.find((s) => s.id === studentId)?.name || "Student";
     const tempId = `msg_${Date.now()}`;
@@ -1145,6 +1158,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       batchId,
       studentId,
       senderRole,
+      channel,
       senderName,
       text: text.trim(),
       attachmentLabel: attachmentLabel?.trim() || undefined,
@@ -1153,10 +1167,11 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     setMessages((prev) => [...prev, created]);
     if (!USE_MOCK_DATA) {
+      const apiChannel: "MENTOR" | "ADMIN" = channel === "admin" ? "ADMIN" : "MENTOR";
       const req =
         senderRole === "student"
-          ? v2Api.sendStudentChat({ batchId, text: text.trim(), attachmentLabel })
-          : v2Api.sendBatchMessage(batchId, studentId, { text: text.trim(), attachmentLabel });
+          ? v2Api.sendStudentChat({ batchId, text: text.trim(), attachmentLabel, channel: apiChannel })
+          : v2Api.sendBatchMessage(batchId, studentId, { text: text.trim(), attachmentLabel, channel: apiChannel });
       req
         .then((res) => {
           if (res?.message) {

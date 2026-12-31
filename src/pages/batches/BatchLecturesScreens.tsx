@@ -419,6 +419,7 @@ export const FullTranscriptViewerScreen: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState("");
   const [showEditor, setShowEditor] = useState(false);
   const [draftText, setDraftText] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [language, setLanguage] = useState("en");
   const [saving, setSaving] = useState(false);
   const [saveNotice, setSaveNotice] = useState("");
@@ -484,9 +485,21 @@ export const FullTranscriptViewerScreen: React.FC = () => {
   const lines = rawText.split("\n").filter(Boolean);
   const filteredLines = q ? lines.filter((ln) => ln.toLowerCase().includes(q)) : lines;
 
+  const handleTranscriptFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSelectedFile(file);
+    try {
+      const text = await file.text();
+      setDraftText(text);
+    } catch {
+      setErrorMsg("Could not read the selected transcript file.");
+    }
+  };
+
   const handleSaveTranscript = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draftText.trim() || !batchId || !lectureId) return;
+    if ((!draftText.trim() && !selectedFile) || !batchId || !lectureId) return;
     setSaving(true);
     setErrorMsg("");
     setSaveNotice("");
@@ -494,15 +507,19 @@ export const FullTranscriptViewerScreen: React.FC = () => {
       if (USE_MOCK_DATA) {
         markLectureHasTranscript(lectureId, draftText.trim());
         setTranscript({ normalizedText: draftText.trim(), version: 1, language });
+        setSelectedFile(null);
         setShowEditor(false);
         setSaveNotice("Transcript saved (preview mode).");
       } else {
-        const res = await v2Api.uploadTranscript(batchId, lectureId, {
-          text: draftText.trim(),
-          language,
-        });
+        const res = selectedFile
+          ? await v2Api.uploadTranscriptFile(batchId, lectureId, selectedFile, language)
+          : await v2Api.uploadTranscript(batchId, lectureId, {
+              text: draftText.trim(),
+              language,
+            });
         setTranscript(res.transcript || null);
         markLectureHasTranscript(lectureId, res.transcript?.normalizedText || draftText.trim());
+        setSelectedFile(null);
         setShowEditor(false);
         setSaveNotice(`Saved transcript version v${res.transcript?.version ?? 1}.`);
       }
@@ -590,6 +607,33 @@ export const FullTranscriptViewerScreen: React.FC = () => {
               </select>
             </div>
           </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label
+              htmlFor="transcript-file"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-indigo-300 bg-indigo-50/50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              {selectedFile
+                ? `${selectedFile.name} (${Math.max(1, Math.round(selectedFile.size / 1024))} KB)`
+                : "Upload Local File (.txt, .vtt, .srt, .md)"}
+              <input
+                id="transcript-file"
+                type="file"
+                accept=".txt,.md,.vtt,.srt,text/plain"
+                onChange={handleTranscriptFile}
+                className="sr-only"
+              />
+            </label>
+            {selectedFile && (
+              <button
+                type="button"
+                onClick={() => setSelectedFile(null)}
+                className="text-xs font-medium text-slate-500 hover:text-rose-600"
+              >
+                Clear file
+              </button>
+            )}
+          </div>
           <div>
             <label htmlFor="transcript-text" className="sr-only">
               Transcript text
@@ -597,10 +641,13 @@ export const FullTranscriptViewerScreen: React.FC = () => {
             <textarea
               id="transcript-text"
               rows={7}
-              required
+              required={!selectedFile}
               value={draftText}
-              onChange={(e) => setDraftText(e.target.value)}
-              placeholder="Paste transcript lines (one segment per line)..."
+              onChange={(e) => {
+                setSelectedFile(null);
+                setDraftText(e.target.value);
+              }}
+              placeholder="Upload a file above or paste transcript lines (one segment per line)..."
               className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 font-mono text-xs leading-relaxed focus:border-indigo-500 focus:outline-none"
             />
           </div>

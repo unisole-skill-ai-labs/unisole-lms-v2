@@ -335,6 +335,28 @@ export const v2Api = {
       `/api/v2/batches/${batchId}/lectures/${lectureId}/transcript`,
       { method: "POST", body: JSON.stringify(body) }
     ),
+  uploadTranscriptFile: async (
+    batchId: string,
+    lectureId: string,
+    file: File,
+    language = "en"
+  ): Promise<{ transcript: any }> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("language", language);
+    const token = getStoredToken();
+    const res = await fetch(
+      `${API_BASE}/api/v2/batches/${batchId}/lectures/${lectureId}/transcript/upload`,
+      {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.message || data?.error || `Upload failed (${res.status})`);
+    return data;
+  },
   getBatchMaterials: (batchId: string) =>
     request<{ materials: any[] }>(`/api/v2/batches/${batchId}/materials`),
   createMaterial: (
@@ -345,6 +367,49 @@ export const v2Api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  uploadMaterialFile: async (
+    batchId: string,
+    file: File,
+    meta: { title?: string; type?: string; content?: string }
+  ): Promise<{ material: any }> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (meta.title) fd.append("title", meta.title);
+    if (meta.type) fd.append("type", meta.type);
+    if (meta.content) fd.append("content", meta.content);
+    const token = getStoredToken();
+    const res = await fetch(`${API_BASE}/api/v2/batches/${batchId}/materials/upload`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.message || data?.error || `Upload failed (${res.status})`);
+    return data;
+  },
+  openAuthorizedFile: async (url: string, fallbackName = "material"): Promise<void> => {
+    const fullUrl = url.startsWith("http") ? url : `${API_BASE}${url}`;
+    const token = getStoredToken();
+    const res = await fetch(fullUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.message || errData?.error || `Download failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const opened = window.open(objUrl, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = fallbackName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(objUrl), 60_000);
+  },
   getBatchAssignments: (batchId: string) =>
     request<{ assignments: any[] }>(`/api/v2/batches/${batchId}/assignments`),
   createAssignment: (
@@ -400,7 +465,7 @@ export const v2Api = {
   sendBatchMessage: (
     batchId: string,
     studentId: string,
-    body: { text: string; attachmentLabel?: string }
+    body: { text: string; attachmentLabel?: string; channel?: "MENTOR" | "ADMIN" }
   ) =>
     request<any>(`/api/v2/batches/${batchId}/inbox/students/${studentId}`, {
       method: "POST",
@@ -436,7 +501,12 @@ export const v2Api = {
       body: JSON.stringify(body),
     }),
   getStudentChat: () => request<{ messages: any[] }>("/api/v2/student/chat"),
-  sendStudentChat: (body: { batchId: string; text: string; attachmentLabel?: string }) =>
+  sendStudentChat: (body: {
+    batchId: string;
+    text: string;
+    attachmentLabel?: string;
+    channel?: "MENTOR" | "ADMIN";
+  }) =>
     request<any>("/api/v2/student/chat", { method: "POST", body: JSON.stringify(body) }),
   getStudentAnnouncements: () =>
     request<{ announcements: any[] }>("/api/v2/student/announcements"),

@@ -110,6 +110,7 @@ export const StudentMentorChatScreen: React.FC = () => {
     sendChatMessage,
     masqueradeStudentId,
   } = useLmsStore();
+  const [channel, setChannel] = useState<"mentor" | "admin">("mentor");
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState("");
 
@@ -124,7 +125,12 @@ export const StudentMentorChatScreen: React.FC = () => {
     () =>
       batch && student
         ? messages
-            .filter((m) => m.batchId === batch.id && m.studentId === student.id)
+            .filter(
+              (m) =>
+                m.batchId === batch.id &&
+                m.studentId === student.id &&
+                (m.channel || "mentor") === channel
+            )
             .sort((a, b) => {
               const ta = a.sentAtIso || "";
               const tb = b.sentAtIso || "";
@@ -132,7 +138,7 @@ export const StudentMentorChatScreen: React.FC = () => {
               return a.id.localeCompare(b.id);
             })
         : [],
-    [messages, batch, student]
+    [messages, batch, student, channel]
   );
 
   if (!student || !batch) {
@@ -140,7 +146,7 @@ export const StudentMentorChatScreen: React.FC = () => {
       <div className="space-y-4">
         <BackLink to="/student" label="Back to Student Dashboard" />
         <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          You aren&apos;t assigned to a batch yet, so Mentor Chat isn&apos;t available.
+          You aren&apos;t assigned to a batch yet, so Messages aren&apos;t available.
         </div>
       </div>
     );
@@ -150,15 +156,46 @@ export const StudentMentorChatScreen: React.FC = () => {
     <div className="max-w-3xl space-y-5">
       <BackLink to="/student" label="Back to Student Dashboard" />
       <PageHeader
-        title={`Mentor Chat — ${mentorName}`}
-        subtitle="Direct 1-to-1 messaging with attachments & links"
+        title={channel === "mentor" ? `Mentor Doubt — ${mentorName}` : "Other / Support — Admin"}
+        subtitle={
+          channel === "mentor"
+            ? "Subject-related doubts sent to your mentor (admins can also view)."
+            : "Account, batch, or general issues sent privately to admins only."
+        }
       />
+
+      <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 gap-1">
+        <button
+          type="button"
+          onClick={() => setChannel("mentor")}
+          className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            channel === "mentor"
+              ? "bg-indigo-600 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Subject Doubt (Mentor)
+        </button>
+        <button
+          type="button"
+          onClick={() => setChannel("admin")}
+          className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            channel === "admin"
+              ? "bg-violet-600 text-white"
+              : "text-slate-600 hover:bg-slate-100"
+          }`}
+        >
+          Other / Support (Admin)
+        </button>
+      </div>
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm flex flex-col">
         <div className="p-5 space-y-3 min-h-[260px] max-h-[420px] overflow-y-auto">
           {thread.length === 0 ? (
             <p className="text-center text-sm text-slate-400 py-12">
-              No messages yet. Say hello to your mentor below.
+              {channel === "mentor"
+                ? "No subject doubts yet. Ask your mentor below."
+                : "No support messages yet. Reach out to admins below."}
             </p>
           ) : (
             thread.map((msg) => {
@@ -167,7 +204,11 @@ export const StudentMentorChatScreen: React.FC = () => {
                 <div key={msg.id} className={`flex ${isStudent ? "justify-end" : "justify-start"}`}>
                   <div
                     className={`max-w-[85%] sm:max-w-md rounded-2xl px-4 py-2.5 text-sm ${
-                      isStudent ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-900"
+                      isStudent
+                        ? channel === "admin"
+                          ? "bg-violet-600 text-white"
+                          : "bg-indigo-600 text-white"
+                        : "bg-slate-100 text-slate-900"
                     }`}
                   >
                     <p className="text-[11px] font-semibold opacity-75">
@@ -191,7 +232,7 @@ export const StudentMentorChatScreen: React.FC = () => {
           onSubmit={(e) => {
             e.preventDefault();
             if (masqueradeStudentId || !text.trim()) return;
-            sendChatMessage(batch.id, student.id, "student", text, attachment);
+            sendChatMessage(batch.id, student.id, "student", text, attachment, channel);
             setText("");
             setAttachment("");
           }}
@@ -217,17 +258,29 @@ export const StudentMentorChatScreen: React.FC = () => {
               value={text}
               onChange={(e) => setText(e.target.value)}
               disabled={Boolean(masqueradeStudentId)}
-              placeholder="Ask your mentor..."
+              placeholder={
+                channel === "mentor"
+                  ? "Ask a subject doubt to your mentor..."
+                  : "Describe your issue for the admin team..."
+              }
               aria-label="Message text"
               className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm disabled:opacity-60"
             />
             <button
               type="submit"
               disabled={Boolean(masqueradeStudentId)}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 hover:bg-indigo-700 whitespace-nowrap"
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 whitespace-nowrap ${
+                channel === "admin"
+                  ? "bg-violet-600 hover:bg-violet-700"
+                  : "bg-indigo-600 hover:bg-indigo-700"
+              }`}
             >
               <Send className="h-3.5 w-3.5" />
-              {masqueradeStudentId ? "Disabled in Masquerade" : "Send"}
+              {masqueradeStudentId
+                ? "Disabled in Masquerade"
+                : channel === "admin"
+                ? "Send to Admin"
+                : "Send to Mentor"}
             </button>
           </div>
         </form>
