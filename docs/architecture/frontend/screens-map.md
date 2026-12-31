@@ -72,7 +72,7 @@ flowchart LR
 - Add Batch Screen *(supports configurable capacity 1–200, default 45)*
 - Remove Batch Screen
 - Transfer Batch Screen *(updates batch name, schedule, cohort status & capacity 1–200)*
-- Add Student to Batch Screen *(inline Batch Capacity editor 1–200 in header, Field/Topic filter across all branch pathways, paid-only candidates, plus live manual single-student creation with E.164 `PhoneInput`)*
+- Add Student to Batch Screen *(inline Batch Capacity editor 1–200 in header, debounced College/Program/Field-Topic filters across all branch pathways, paid-only candidates, plus live manual single-student creation with E.164 `PhoneInput`)*
 - Remove Student from Batch Screen
 - Batch Students List Screen
 - Student Profile Screen *(contains `masquarde leraner` action → `Student Dashboard Screen`)*
