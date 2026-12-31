@@ -69,9 +69,9 @@ flowchart LR
 - Batches Screen
 - Batch Info Screen
 - Batch Performance Screen
-- Add Batch Screen
+- Add Batch Screen *(supports configurable capacity 1–200, default 45)*
 - Remove Batch Screen
-- Transfer Batch Screen
+- Transfer Batch Screen *(updates schedule, cohort status & capacity 1–200)*
 - Add Student to Batch Screen
 - Remove Student from Batch Screen
 - Batch Students List Screen
