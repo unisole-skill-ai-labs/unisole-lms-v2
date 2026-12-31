@@ -32,13 +32,14 @@ export const MentorDetailsScreen: React.FC = () => {
   const assignedBatches = batches.filter((b) => b.mentorId === mentor.id);
   const assignedBatchIds = new Set(assignedBatches.map((b) => b.id));
   const mentorStudentsCount = students.filter((s) => assignedBatchIds.has(s.batchId)).length;
+  const subtitleParts = [mentor.specialization, mentor.email, mentor.phone].filter(Boolean);
 
   return (
     <div className="space-y-6">
       <BackLink to="/mentors" label="Back to Mentor Management" />
       <PageHeader
         title={mentor.name}
-        subtitle={`${mentor.specialization} · ${mentor.email} · ${mentor.phone}`}
+        subtitle={subtitleParts.join(" · ")}
         actions={
           <div className="flex items-center gap-2">
             <StatusBadge
@@ -56,7 +57,6 @@ export const MentorDetailsScreen: React.FC = () => {
         }
       />
 
-      {/* Detail Views (Blue/Violet/Green per tldraw convention) */}
       <div>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Insights &amp; Views
@@ -65,8 +65,8 @@ export const MentorDetailsScreen: React.FC = () => {
           <EntityNavCard
             to={`/mentors/${mentor.id}/performance`}
             title="Mentor Performance"
-            description="Student Rating and AI Rating derived from class transcripts."
-            meta={`Student ${mentor.studentRating}★ · AI ${mentor.aiRating}★`}
+            description="Student feedback ratings and AI transcript evaluation."
+            meta={`Student ${mentor.studentRating !== null ? `${mentor.studentRating}★` : "Not rated"} · AI ${mentor.aiRating !== null ? `${mentor.aiRating}★` : "Pending"}`}
             icon={<BarChart3 className="h-5 w-5" />}
             accent="blue"
           />
@@ -74,7 +74,7 @@ export const MentorDetailsScreen: React.FC = () => {
             to={`/mentors/${mentor.id}/batches`}
             title="Mentor Batches List"
             description="All cohorts currently assigned to this mentor."
-            meta={`${assignedBatches.length} assigned batches`}
+            meta={`${assignedBatches.length} assigned ${assignedBatches.length === 1 ? "batch" : "batches"}`}
             icon={<Layers className="h-5 w-5" />}
             accent="green"
           />
@@ -82,7 +82,11 @@ export const MentorDetailsScreen: React.FC = () => {
             to={`/mentors/${mentor.id}/attendance`}
             title="Mentor Attendance"
             description="Live session punctuality and attendance history."
-            meta={`${mentor.attendanceRate}% overall attendance`}
+            meta={
+              mentor.attendanceRate !== null
+                ? `${mentor.attendanceRate}% overall attendance`
+                : "Attendance tracking pending"
+            }
             icon={<CalendarCheck className="h-5 w-5" />}
             accent="violet"
           />
@@ -90,14 +94,13 @@ export const MentorDetailsScreen: React.FC = () => {
             to={`/mentors/${mentor.id}/students`}
             title="Students per Mentor Breakdown"
             description="Learners grouped across this mentor's assigned batches."
-            meta={`${mentorStudentsCount} active learners`}
+            meta={`${mentorStudentsCount} active ${mentorStudentsCount === 1 ? "learner" : "learners"}`}
             icon={<Users className="h-5 w-5" />}
             accent="green"
           />
         </div>
       </div>
 
-      {/* Batch Assignment Actions (Single Source of Truth) */}
       <div>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Mentor ↔ Batch Assignment (Single Source of Truth)
@@ -132,4 +135,3 @@ export const MentorDetailsScreen: React.FC = () => {
     </div>
   );
 };
-

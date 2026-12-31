@@ -25,7 +25,7 @@ export const BroadcastsScreen: React.FC = () => {
         actions={
           <Link
             to={`/batches/${batch.id}/broadcasts/new`}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
             Create New Broadcast
@@ -38,7 +38,7 @@ export const BroadcastsScreen: React.FC = () => {
           to={`/batches/${batch.id}/broadcasts/list`}
           title="Broadcast List"
           description="Browse all sent broadcasts and open delivery details."
-          meta={`${batchBroadcasts.length} broadcast(s)`}
+          meta={`${batchBroadcasts.length} ${batchBroadcasts.length === 1 ? "broadcast" : "broadcasts"}`}
           icon={<Radio className="h-5 w-5" />}
           accent="orange"
         />
@@ -46,7 +46,7 @@ export const BroadcastsScreen: React.FC = () => {
           to={`/batches/${batch.id}/broadcasts/telegram`}
           title="Telegram Verification List"
           description="Check which students have linked Telegram for instant alerts."
-          meta={`${verifiedCount}/${batchStudents.length} verified`}
+          meta={`${verifiedCount}/${batchStudents.length} linked`}
           icon={<ShieldCheck className="h-5 w-5" />}
           accent="green"
         />
@@ -68,11 +68,11 @@ export const BroadcastListScreen: React.FC = () => {
       <BackLink to={`/batches/${batch.id}/broadcasts`} label="Back to Broadcasts" />
       <PageHeader
         title="Broadcast List"
-        subtitle={`${batch.name} · ${list.length} sent broadcasts`}
+        subtitle={`${batch.name} · ${list.length} sent ${list.length === 1 ? "broadcast" : "broadcasts"}`}
         actions={
           <Link
             to={`/batches/${batch.id}/broadcasts/new`}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
             Create New Broadcast
@@ -90,13 +90,14 @@ export const BroadcastListScreen: React.FC = () => {
               to={`/batches/${batch.id}/broadcasts/${bc.id}`}
               className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
             >
-              <div>
-                <p className="text-sm font-semibold text-slate-900">{bc.title}</p>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900">{bc.title}</p>
                 <p className="text-xs text-slate-500">
                   {bc.sentAt} · {bc.sentBy} · {bc.deliveredCount} learners
                 </p>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2 shrink-0">
+                {bc.isGlobal && <StatusBadge label="Global" tone="violet" />}
                 <StatusBadge label={bc.channel} tone="info" />
                 <ChevronRight className="h-4 w-4 text-slate-400" />
               </div>
@@ -116,7 +117,9 @@ export const CreateNewBroadcastScreen: React.FC = () => {
 
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
-  const [channel, setChannel] = useState<Broadcast["channel"]>("In-App + Telegram");
+  const [channel, setChannel] = useState<Broadcast["channel"]>("In-App Only");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
@@ -126,45 +129,65 @@ export const CreateNewBroadcastScreen: React.FC = () => {
       <PageHeader title="Create New Broadcast" subtitle={`Send an announcement to ${batch.name}.`} />
 
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!title.trim() || !message.trim()) return;
-          const created = createBroadcast(batch.id, { title, message, channel });
-          navigate(`/batches/${batch.id}/broadcasts/${created.id}`);
+          setSubmitting(true);
+          setErrorMsg("");
+          try {
+            const created = await createBroadcast(batch.id, { title, message, channel });
+            navigate(`/batches/${batch.id}/broadcasts/${created.id}`);
+          } catch (err: any) {
+            setErrorMsg(err?.message || "Failed to send broadcast.");
+          } finally {
+            setSubmitting(false);
+          }
         }}
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
       >
+        {errorMsg && (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{errorMsg}</p>
+        )}
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Title *</label>
+          <label htmlFor="bcast-title" className="block text-xs font-semibold text-slate-700">
+            Title *
+          </label>
           <input
+            id="bcast-title"
             type="text"
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Tomorrow's Live Class Timing Update"
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Delivery Channel</label>
+          <label htmlFor="bcast-channel" className="block text-xs font-semibold text-slate-700">
+            Delivery Channel
+          </label>
           <select
+            id="bcast-channel"
             value={channel}
             onChange={(e) => setChannel(e.target.value as Broadcast["channel"])}
             className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm"
           >
-            <option value="In-App + Telegram">In-App + Telegram</option>
             <option value="In-App Only">In-App Only</option>
+            <option value="In-App + Telegram">In-App + Telegram (DMs linked learners)</option>
           </select>
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Message *</label>
+          <label htmlFor="bcast-message" className="block text-xs font-semibold text-slate-700">
+            Message *
+          </label>
           <textarea
+            id="bcast-message"
             rows={4}
             required
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             placeholder="Write a clear announcement..."
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
         <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -176,9 +199,10 @@ export const CreateNewBroadcastScreen: React.FC = () => {
           </Link>
           <button
             type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            disabled={submitting}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
           >
-            Send Broadcast
+            {submitting ? "Sending..." : "Send Broadcast"}
           </button>
         </div>
       </form>
@@ -201,12 +225,12 @@ export const BroadcastDetailsScreen: React.FC = () => {
       <BackLink to={`/batches/${batch.id}/broadcasts/list`} label="Back to Broadcast List" />
       <PageHeader
         title={bc.title}
-        subtitle={`Sent by ${bc.sentBy} on ${bc.sentAt} · ${bc.deliveredCount} learners`}
+        subtitle={`Sent by ${bc.sentBy} · ${bc.sentAt} · ${bc.deliveredCount} learners`}
         actions={<StatusBadge label={bc.channel} tone="info" />}
       />
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-sm leading-relaxed text-slate-700">{bc.message}</p>
+        <p className="text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">{bc.message}</p>
       </div>
     </div>
   );
@@ -226,16 +250,28 @@ export const TelegramVerificationListScreen: React.FC = () => {
       telegramHandle?: string | null;
     }>
   >([]);
+  const [loading, setLoading] = useState(!USE_MOCK_DATA);
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    if (!batch || USE_MOCK_DATA) return;
+    if (!batch || USE_MOCK_DATA) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
+    setLoading(true);
+    setErrorMsg("");
     v2Api
       .getBatchTelegramList(batch.id)
       .then((res) => {
         if (!cancelled) setLiveList(res.students || []);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) setErrorMsg(err?.message || "Failed to load Telegram status.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -264,20 +300,26 @@ export const TelegramVerificationListScreen: React.FC = () => {
         subtitle={`${batch.name} · Learner Telegram link status`}
       />
 
+      {errorMsg && (
+        <p className="rounded-lg bg-rose-50 px-4 py-2 text-xs text-rose-700">{errorMsg}</p>
+      )}
+
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
-        {list.length === 0 ? (
+        {loading ? (
+          <div className="p-8 text-center text-sm text-slate-500">Loading Telegram link status...</div>
+        ) : list.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">No students in this batch yet.</div>
         ) : (
           list.map((stu) => (
-            <div key={stu.studentId} className="flex items-center justify-between px-5 py-4">
-              <div>
-                <p className="text-sm font-semibold text-slate-900">{stu.name || "Student"}</p>
-                <p className="text-xs text-slate-500">
+            <div key={stu.studentId} className="flex items-center justify-between gap-3 px-5 py-4">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900">{stu.name || "Student"}</p>
+                <p className="truncate text-xs text-slate-500">
                   {stu.rollNumber || "—"} · {stu.telegramHandle || stu.phone || ""}
                 </p>
               </div>
               <StatusBadge
-                label={stu.telegramVerified ? "Verified" : "Not Linked"}
+                label={stu.telegramVerified ? "Linked" : "Not Linked"}
                 tone={stu.telegramVerified ? "success" : "warning"}
               />
             </div>
@@ -287,4 +329,3 @@ export const TelegramVerificationListScreen: React.FC = () => {
     </div>
   );
 };
-

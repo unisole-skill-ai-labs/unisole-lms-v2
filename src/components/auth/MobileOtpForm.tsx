@@ -66,6 +66,7 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
 
   const [serverColleges, setServerColleges] = useState<any[]>([]);
   const [serverBranches, setServerBranches] = useState<any[]>([]);
+  const [branchesLoading, setBranchesLoading] = useState(false);
   const [passwordLoginEnabled, setPasswordLoginEnabled] = useState(false);
 
   const [isLoading, setIsLoading] = useState(false);
@@ -98,21 +99,67 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
     (c: any) => c.name === selectedCollege || c.id === selectedCollege
   );
 
+  const isCustomCollege =
+    selectedCollege === "other" || selectedCollege === "Other University / College";
+
   useEffect(() => {
+    if (!selectedCollege || isCustomCollege || !selectedCollegeObj?.id) {
+      setServerBranches([]);
+      setBranchesLoading(false);
+      return;
+    }
+    const controller = new AbortController();
     let active = true;
+    setBranchesLoading(true);
+    setServerBranches([]);
     v2Api
-      .getBranches(selectedCollegeObj?.id)
+      .getBranches(selectedCollegeObj.id, controller.signal)
       .then((list) => {
-        if (active && Array.isArray(list)) setServerBranches(list);
+        if (!active) return;
+        setServerBranches(Array.isArray(list) ? list : []);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setServerBranches([]);
+      })
+      .finally(() => {
+        if (active) setBranchesLoading(false);
+      });
     return () => {
       active = false;
+      controller.abort();
     };
-  }, [selectedCollegeObj?.id]);
+  }, [selectedCollege, isCustomCollege, selectedCollegeObj?.id]);
 
   const collegeOptions = serverColleges.length > 0 ? serverColleges : DEFAULT_COLLEGES;
-  const branchOptions = serverBranches.length > 0 ? serverBranches : DEFAULT_BRANCHES;
+
+  const branchOptions = React.useMemo(() => {
+    const raw = serverBranches.length > 0 ? serverBranches : isCustomCollege ? DEFAULT_BRANCHES : [];
+    const seen = new Set<string>();
+    const deduped: any[] = [];
+    for (const b of raw) {
+      const label = String(b?.name || "").trim();
+      if (!label) continue;
+      const lower = label.toLowerCase();
+      if (lower === "other" || lower === "others" || lower.startsWith("other / multidisciplinary")) {
+        continue;
+      }
+      if (seen.has(lower)) continue;
+      seen.add(lower);
+      deduped.push(b);
+    }
+    return deduped;
+  }, [serverBranches, isCustomCollege]);
+
+  const resetRegistrationFields = () => {
+    setOtp("");
+    setName("");
+    setSelectedCollege("");
+    setCustomCollege("");
+    setSelectedBranch("");
+    setCustomBranch("");
+    setServerBranches([]);
+    setErrorMsg("");
+  };
 
   const completeAuth = (res: any) => {
     const token = res?.token || res?.accessToken;
@@ -320,14 +367,18 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
   };
 
   return (
-    <div className="p-6 sm:p-8 max-w-md w-full mx-auto shadow-xl border border-slate-200/80 rounded-3xl bg-white">
+    <div className="p-6 sm:p-8 max-w-md w-full min-w-0 mx-auto overflow-hidden shadow-xl border border-slate-200/80 rounded-3xl bg-white">
       <div className="text-center mb-6">
         <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 mb-3 shadow-inner">
-          <Phone className="w-6 h-6" />
+          {step === "PROFILE_SETUP" ? (
+            <GraduationCap className="w-6 h-6" />
+          ) : (
+            <Phone className="w-6 h-6" />
+          )}
         </div>
-        <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+        <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
           {step === "PROFILE_SETUP" ? "Complete Registration" : "Login / Register"}
-        </h2>
+        </h1>
         <p className="text-xs text-slate-500 mt-1">
           {step === "PROFILE_SETUP"
             ? "Enter your details to create your Unisole LMS account"
@@ -415,7 +466,7 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
       {step === "PHONE" && authMode === "PASSWORD" && passwordLoginEnabled && (
         <form onSubmit={handlePasswordSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor="student-login-phone-pw" className="block text-xs font-bold text-slate-700 mb-1.5">
               Mobile Number <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
@@ -423,6 +474,8 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
                 +91
               </div>
               <input
+                id="student-login-phone-pw"
+                name="phone"
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
@@ -437,11 +490,13 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor="student-login-password" className="block text-xs font-bold text-slate-700 mb-1.5">
               Password <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <input
+                id="student-login-password"
+                name="password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
                 placeholder="Enter your password"
@@ -484,7 +539,7 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
       {step === "PHONE" && (authMode === "OTP" || !passwordLoginEnabled) && (
         <form onSubmit={handlePhoneSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor="student-login-phone-otp" className="block text-xs font-bold text-slate-700 mb-1.5">
               Mobile Number <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
@@ -492,6 +547,8 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
                 +91
               </div>
               <input
+                id="student-login-phone-otp"
+                name="phone"
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel"
@@ -504,7 +561,7 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
                 className="w-full pl-16 pr-4 py-2.5 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all font-mono font-bold"
               />
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">
+            <p className="text-[11px] text-slate-500 mt-1">
               New or existing learner — enter mobile number to start instantly.
             </p>
           </div>
@@ -524,7 +581,7 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
             )}
           </button>
 
-          <p className="text-[11px] text-center text-slate-400 pt-1">
+          <p className="text-[11px] text-center text-slate-500 pt-1">
             {isRoadshowMode
               ? "Direct instant authentication enabled."
               : "A 4-digit verification code will be sent."}
@@ -548,8 +605,7 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
               type="button"
               onClick={() => {
                 setStep("PHONE");
-                setOtp("");
-                setErrorMsg("");
+                resetRegistrationFields();
               }}
               className="px-2 text-[11px] text-indigo-600 hover:underline font-semibold"
             >
@@ -558,12 +614,14 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">
+            <label htmlFor="student-otp-code" className="block text-xs font-bold text-slate-700 mb-1.5">
               Verification Code <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="student-otp-code"
+                name="otp"
                 type="text"
                 inputMode="numeric"
                 pattern="[0-9]*"
@@ -624,7 +682,7 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
               type="button"
               onClick={() => {
                 setStep("PHONE");
-                setErrorMsg("");
+                resetRegistrationFields();
               }}
               className="px-2 text-[11px] text-indigo-600 hover:underline font-semibold"
             >
@@ -633,13 +691,16 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label htmlFor="student-reg-name" className="block text-xs font-bold text-slate-700 mb-1">
               Full Name <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
+                id="student-reg-name"
+                name="fullName"
                 type="text"
+                autoComplete="name"
                 required
                 autoFocus
                 placeholder="e.g. Alex Sharma"
@@ -650,30 +711,45 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
             </div>
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-bold text-slate-700">
+          <div className="space-y-1 min-w-0">
+            <label htmlFor="student-reg-college" className="block text-xs font-bold text-slate-700">
               College / University <span className="text-rose-500">*</span>
             </label>
-            <div className="relative">
+            <div className="relative min-w-0 max-w-full">
               <GraduationCap className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <select
+                id="student-reg-college"
+                name="college"
                 value={selectedCollege}
-                onChange={(e) => setSelectedCollege(e.target.value)}
+                onChange={(e) => {
+                  setSelectedCollege(e.target.value);
+                  setSelectedBranch("");
+                  setCustomBranch("");
+                  setServerBranches([]);
+                }}
                 required
-                className="w-full pl-10 pr-9 py-2.5 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none"
+                className="w-full max-w-full min-w-0 truncate pl-10 pr-9 py-2.5 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none"
               >
                 <option value="">-- Select Your College / University --</option>
-                {collegeOptions.map((c: any) => (
-                  <option key={c.id || c.slug || c.name} value={c.name}>
-                    {c.name} {c.shortName ? `(${c.shortName})` : ""}
-                  </option>
-                ))}
+                {collegeOptions.map((c: any) => {
+                  const hasDistinctShort =
+                    c.shortName &&
+                    String(c.shortName).trim().toLowerCase() !== String(c.name).trim().toLowerCase();
+                  return (
+                    <option key={c.id || c.slug || c.name} value={c.name}>
+                      {c.name}
+                      {hasDistinctShort ? ` (${c.shortName})` : ""}
+                    </option>
+                  );
+                })}
                 <option value="other">Other University / College (Specify below)</option>
               </select>
               <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
-            {(selectedCollege === "other" || selectedCollege === "Other University / College") && (
+            {isCustomCollege && (
               <input
+                id="student-reg-custom-college"
+                name="customCollege"
                 type="text"
                 required
                 placeholder="Enter your college name"
@@ -684,30 +760,49 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
             )}
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-xs font-bold text-slate-700">
+          <div className="space-y-1 min-w-0">
+            <label htmlFor="student-reg-branch" className="block text-xs font-bold text-slate-700">
               Branch / Specialization <span className="text-rose-500">*</span>
             </label>
-            <div className="relative">
+            <div className="relative min-w-0 max-w-full">
               <BookOpen className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <select
+                id="student-reg-branch"
+                name="branch"
                 value={selectedBranch}
                 onChange={(e) => setSelectedBranch(e.target.value)}
+                disabled={!selectedCollege || branchesLoading}
                 required
-                className="w-full pl-10 pr-9 py-2.5 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none"
+                className="w-full max-w-full min-w-0 truncate pl-10 pr-9 py-2.5 min-h-[44px] bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 appearance-none disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <option value="">-- Select Your Academic Branch --</option>
-                {branchOptions.map((b: any) => (
-                  <option key={b.id || b.code || b.name} value={b.name}>
-                    {b.name} {b.code ? `(${b.code})` : ""}
-                  </option>
-                ))}
-                <option value="other">Other / Multidisciplinary (Specify below)</option>
+                <option value="">
+                  {!selectedCollege
+                    ? "-- Select College First --"
+                    : branchesLoading
+                    ? "Loading branches..."
+                    : "-- Select Your Academic Branch --"}
+                </option>
+                {branchOptions.map((b: any) => {
+                  const hasDistinctCode =
+                    b.code &&
+                    String(b.code).trim().toLowerCase() !== String(b.name).trim().toLowerCase();
+                  return (
+                    <option key={b.id || b.code || b.name} value={b.name}>
+                      {b.name}
+                      {hasDistinctCode ? ` (${b.code})` : ""}
+                    </option>
+                  );
+                })}
+                {selectedCollege && !branchesLoading && (
+                  <option value="other">Other / Multidisciplinary (Specify below)</option>
+                )}
               </select>
               <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
             {(selectedBranch === "other" || selectedBranch === "Other / Multidisciplinary") && (
               <input
+                id="student-reg-custom-branch"
+                name="customBranch"
                 type="text"
                 required
                 placeholder="e.g. Chemical, Biotechnology, etc."
@@ -727,7 +822,7 @@ export const MobileOtpForm: React.FC<MobileOtpFormProps> = ({ onSuccess }) => {
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <>
-                <span>Start Learning Now</span>
+                <span>{isRoadshowMode ? "Start Learning Now" : "Continue to Verification"}</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}

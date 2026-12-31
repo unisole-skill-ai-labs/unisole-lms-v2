@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import {
-  ArrowLeftRight,
   BarChart3,
   BookOpen,
   CalendarCheck,
@@ -9,6 +8,7 @@ import {
   GraduationCap,
   MessageSquare,
   Radio,
+  Settings,
   Trash2,
   TrendingUp,
   Users,
@@ -19,7 +19,19 @@ import { useLmsStore } from "@/data/mockDb";
 
 export const BatchInfoScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, mentors, students, lectures, materials, assignments, logs, broadcasts, updateBatchInfo } = useLmsStore();
+  const {
+    batches,
+    mentors,
+    students,
+    lectures,
+    materials,
+    assignments,
+    logs,
+    broadcasts,
+    persona,
+    isMockMode,
+    updateBatchInfo,
+  } = useLmsStore();
   const batch = batches.find((b) => b.id === batchId);
   const [editingCap, setEditingCap] = useState(false);
   const [capVal, setCapVal] = useState<string>(String(batch?.capacity ?? 45));
@@ -41,7 +53,9 @@ export const BatchInfoScreen: React.FC = () => {
     );
   }
 
-  const mentor = mentors.find((m) => m.id === batch.mentorId);
+  const isAdmin = isMockMode || persona === "admin";
+  const mentorName =
+    batch.mentorName || mentors.find((m) => m.id === batch.mentorId)?.name || "Unassigned";
   const batchStudents = students.filter((s) => s.batchId === batch.id);
   const batchLectures = lectures.filter((l) => l.batchId === batch.id);
   const batchMaterials = materials.filter((m) => m.batchId === batch.id);
@@ -90,101 +104,100 @@ export const BatchInfoScreen: React.FC = () => {
       <BackLink to="/batches" label="Back to Batches" />
       <PageHeader
         title={batch.name}
-        subtitle={`${batch.code} · ${batch.pathway} · ${batch.schedule} · Capacity: ${batchStudents.length}/${batch.capacity ?? 45} · Mentor: ${
-          mentor?.name || "Unassigned"
-        }`}
+        subtitle={`${batch.code} · ${batch.pathway} · ${batch.schedule} · Capacity: ${batchStudents.length}/${batch.capacity ?? 45} · Mentor: ${mentorName}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {editingName ? (
-              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-sm">
-                <span className="text-[11px] font-medium text-slate-600">Name:</span>
-                <input
-                  type="text"
-                  value={nameVal}
-                  onChange={(e) => setNameVal(e.target.value)}
-                  className="w-40 rounded border border-slate-300 px-2 py-0.5 text-xs font-semibold text-slate-800"
-                />
-                <button
-                  type="button"
-                  disabled={savingName}
-                  onClick={handleSaveName}
-                  className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {savingName ? "..." : "Save"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingName(false);
-                    setNameErr("");
-                  }}
-                  className="text-[11px] text-slate-500 hover:text-slate-700"
-                >
-                  Cancel
-                </button>
-                {nameErr && <span className="text-[11px] text-rose-600">{nameErr}</span>}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setNameVal(batch.name);
-                  setEditingName(true);
-                }}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Edit Name
-              </button>
-            )}
-            {editingCap ? (
-              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-sm">
-                <span className="text-[11px] font-medium text-slate-600">Cap:</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={200}
-                  value={capVal}
-                  onChange={(e) => setCapVal(e.target.value)}
-                  className="w-14 rounded border border-slate-300 px-1.5 py-0.5 text-xs font-semibold text-slate-800"
-                />
-                <button
-                  type="button"
-                  disabled={savingCap}
-                  onClick={handleSaveCap}
-                  className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {savingCap ? "..." : "Save"}
-                </button>
+            {isAdmin &&
+              (editingName ? (
+                <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-sm">
+                  <span className="text-[11px] font-medium text-slate-600">Name:</span>
+                  <input
+                    type="text"
+                    value={nameVal}
+                    onChange={(e) => setNameVal(e.target.value)}
+                    className="w-40 rounded border border-slate-300 px-2 py-0.5 text-xs font-semibold text-slate-800"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingName}
+                    onClick={handleSaveName}
+                    className="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {savingName ? "..." : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingName(false);
+                      setNameErr("");
+                    }}
+                    className="text-[11px] text-slate-500 hover:text-slate-700"
+                  >
+                    Cancel
+                  </button>
+                  {nameErr && <span className="text-[11px] text-rose-600">{nameErr}</span>}
+                </div>
+              ) : (
                 <button
                   type="button"
                   onClick={() => {
-                    setEditingCap(false);
-                    setCapErr("");
+                    setNameVal(batch.name);
+                    setEditingName(true);
                   }}
-                  className="text-[11px] text-slate-500 hover:text-slate-700"
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                 >
-                  Cancel
+                  Edit Name
                 </button>
-                {capErr && <span className="text-[11px] text-rose-600">{capErr}</span>}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setCapVal(String(batch.capacity ?? 45));
-                  setEditingCap(true);
-                }}
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Edit Capacity ({batch.capacity ?? 45})
-              </button>
-            )}
-            <StatusBadge label={batch.status} tone="success" />
+              ))}
+            {isAdmin &&
+              (editingCap ? (
+                <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-sm">
+                  <span className="text-[11px] font-medium text-slate-600">Cap:</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={capVal}
+                    onChange={(e) => setCapVal(e.target.value)}
+                    className="w-14 rounded border border-slate-300 px-1.5 py-0.5 text-xs font-semibold text-slate-800"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingCap}
+                    onClick={handleSaveCap}
+                    className="rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                  >
+                    {savingCap ? "..." : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCap(false);
+                      setCapErr("");
+                    }}
+                    className="text-[11px] text-slate-500 hover:text-slate-700"
+                  >
+                    Cancel
+                  </button>
+                  {capErr && <span className="text-[11px] text-rose-600">{capErr}</span>}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCapVal(String(batch.capacity ?? 45));
+                    setEditingCap(true);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Edit Capacity ({batch.capacity ?? 45})
+                </button>
+              ))}
+            <StatusBadge label={batch.status} tone={batch.status === "active" ? "success" : "neutral"} />
           </div>
         }
       />
 
-      {/* Core Batch Operations */}
       <div>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Students &amp; Academics
@@ -193,7 +206,11 @@ export const BatchInfoScreen: React.FC = () => {
           <EntityNavCard
             to={`/batches/${batch.id}/students`}
             title="Batch Students List"
-            description="View learners, add/remove students, open Student Profile & Masquerade."
+            description={
+              isAdmin
+                ? "View learners, add/remove students, open Student Profile & Masquerade."
+                : "View enrolled learners and open student profiles."
+            }
             meta={`${batchStudents.length} enrolled`}
             icon={<Users className="h-5 w-5" />}
             accent="green"
@@ -201,8 +218,8 @@ export const BatchInfoScreen: React.FC = () => {
           <EntityNavCard
             to={`/batches/${batch.id}/attendance`}
             title="Batch Attendance Details"
-            description="Session-by-session attendance percentages across learners."
-            meta={`${batch.attendanceAvg}% average`}
+            description="Attendance percentages across enrolled learners."
+            meta={batch.attendanceAvg !== null ? `${batch.attendanceAvg}% average` : "Tracking pending"}
             icon={<CalendarCheck className="h-5 w-5" />}
             accent="violet"
           />
@@ -210,31 +227,31 @@ export const BatchInfoScreen: React.FC = () => {
             to={`/batches/${batch.id}/student-performance`}
             title="Batch Student Performance"
             description="Attendance, assignment scores & logbook hours per student."
-            meta={`${batch.completionAvg}% completion`}
+            meta={batch.completionAvg !== null ? `${batch.completionAvg}% completion` : `${batchLogs.length} log entries`}
             icon={<TrendingUp className="h-5 w-5" />}
             accent="blue"
           />
           <EntityNavCard
             to={`/batches/${batch.id}/lectures`}
             title="Lectures & Transcripts"
-            description="Schedule classes, lecture details & full transcripts."
-            meta={`${batchLectures.length} lectures`}
+            description="Browse sessions, lecture details & full transcripts."
+            meta={`${batchLectures.length} ${batchLectures.length === 1 ? "lecture" : "lectures"}`}
             icon={<BookOpen className="h-5 w-5" />}
             accent="blue"
           />
           <EntityNavCard
             to={`/batches/${batch.id}/materials`}
             title="Study Material"
-            description="Browse and upload PDFs, slides & code references."
-            meta={`${batchMaterials.length} resources`}
+            description="Browse notes, PDFs, slides & code references."
+            meta={`${batchMaterials.length} ${batchMaterials.length === 1 ? "resource" : "resources"}`}
             icon={<FileText className="h-5 w-5" />}
             accent="blue"
           />
           <EntityNavCard
             to={`/batches/${batch.id}/assignments`}
             title="Assignments"
-            description="Create labs, inspect submissions & send revision notes."
-            meta={`${batchAssignments.length} assignments`}
+            description="Inspect tasks, submissions & send revision notes."
+            meta={`${batchAssignments.length} ${batchAssignments.length === 1 ? "assignment" : "assignments"}`}
             icon={<ClipboardCheck className="h-5 w-5" />}
             accent="violet"
           />
@@ -242,7 +259,7 @@ export const BatchInfoScreen: React.FC = () => {
             to={`/batches/${batch.id}/logbooks`}
             title="Logbooks"
             description="Verify Theory / Practical / Field daily logs."
-            meta={`${batchLogs.length} entries`}
+            meta={`${batchLogs.length} ${batchLogs.length === 1 ? "entry" : "entries"}`}
             icon={<GraduationCap className="h-5 w-5" />}
             accent="violet"
           />
@@ -257,44 +274,51 @@ export const BatchInfoScreen: React.FC = () => {
           <EntityNavCard
             to={`/batches/${batch.id}/broadcasts`}
             title="Broadcasts & Telegram"
-            description="Send cohort broadcasts & check Telegram verification list."
-            meta={`${batchBroadcasts.length} broadcasts`}
+            description="Send cohort broadcasts & check Telegram link status."
+            meta={`${batchBroadcasts.length} ${batchBroadcasts.length === 1 ? "broadcast" : "broadcasts"}`}
             icon={<Radio className="h-5 w-5" />}
             accent="orange"
           />
         </div>
       </div>
 
-      {/* Bottom Row per systemPatterns.md */}
       <div>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Batch Controls
+          {isAdmin ? "Batch Controls" : "Insights"}
         </h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className={`grid grid-cols-1 gap-4 ${isAdmin ? "sm:grid-cols-3" : "sm:grid-cols-1 max-w-md"}`}>
           <EntityNavCard
             to={`/batches/${batch.id}/performance`}
             title="Batch Performance"
-            description="Overall cohort metrics & trends."
-            meta={`${batch.attendanceAvg}% att. · ${batch.completionAvg}% comp.`}
+            description="Overall cohort metrics & logged hours."
+            meta={
+              batch.attendanceAvg !== null
+                ? `${batch.attendanceAvg}% att.`
+                : `${batchStudents.length} enrolled · ${batchLogs.reduce((a, l) => a + l.hours, 0)} hrs`
+            }
             icon={<BarChart3 className="h-5 w-5" />}
             accent="blue"
           />
-          <EntityNavCard
-            to={`/batches/${batch.id}/transfer`}
-            title="Transfer Batch"
-            description="Update schedule or transfer cohort status."
-            meta="Cohort settings"
-            icon={<ArrowLeftRight className="h-5 w-5" />}
-            accent="orange"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/remove`}
-            title="Remove Batch"
-            description="Archive or delete this batch."
-            meta="Destructive action"
-            icon={<Trash2 className="h-5 w-5" />}
-            accent="orange"
-          />
+          {isAdmin && (
+            <>
+              <EntityNavCard
+                to={`/batches/${batch.id}/transfer`}
+                title="Batch Settings"
+                description="Update cohort schedule or lifecycle status."
+                meta="Schedule & status"
+                icon={<Settings className="h-5 w-5" />}
+                accent="orange"
+              />
+              <EntityNavCard
+                to={`/batches/${batch.id}/remove`}
+                title="Remove Batch"
+                description="Permanently remove this cohort."
+                meta="Destructive action"
+                icon={<Trash2 className="h-5 w-5" />}
+                accent="orange"
+              />
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -315,25 +339,27 @@ export const BatchPerformanceScreen: React.FC = () => {
   return (
     <div className="space-y-6">
       <BackLink to={`/batches/${batch.id}`} label={`Back to ${batch.name}`} />
-      <PageHeader title="Batch Performance" subtitle={`${batch.name} (${batch.code})`} />
+      <PageHeader title="Batch Performance" subtitle={`${batch.name}`} />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           label="Avg Attendance"
-          value={`${batch.attendanceAvg}%`}
+          value={batch.attendanceAvg !== null ? `${batch.attendanceAvg}%` : "—"}
+          hint={batch.attendanceAvg === null ? "Attendance tracking not recorded yet" : undefined}
           icon={<CalendarCheck className="h-5 w-5" />}
           accent="violet"
         />
         <StatCard
           label="Curriculum Completion"
-          value={`${batch.completionAvg}%`}
+          value={batch.completionAvg !== null ? `${batch.completionAvg}%` : "—"}
+          hint={batch.completionAvg === null ? "Completion tracking pending" : undefined}
           icon={<TrendingUp className="h-5 w-5" />}
           accent="blue"
         />
         <StatCard
           label="Logged Internship Hours"
           value={`${totalHours} hrs`}
-          hint={`Across ${count} students`}
+          hint={`Across ${count} ${count === 1 ? "student" : "students"}`}
           icon={<GraduationCap className="h-5 w-5" />}
           accent="green"
         />
@@ -353,6 +379,7 @@ export const TransferBatchScreen: React.FC = () => {
   const [status, setStatus] = useState<"active" | "upcoming" | "completed">(
     batch?.status || "active"
   );
+  const [saving, setSaving] = useState(false);
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
@@ -360,58 +387,75 @@ export const TransferBatchScreen: React.FC = () => {
     <div className="max-w-lg space-y-6">
       <BackLink to={`/batches/${batch.id}`} label={`Back to ${batch.name}`} />
       <PageHeader
-        title="Transfer Batch"
-        subtitle="Update batch name, schedule, capacity, or lifecycle status."
+        title="Batch Settings"
+        subtitle="Update batch name, schedule, capacity, or lifecycle status (mentor handoff is under Mentor Management)."
       />
 
       <form
         onSubmit={async (e) => {
           e.preventDefault();
           const trimmedName = name.trim();
-          await updateBatchInfo(batch.id, {
-            ...(trimmedName.length >= 2 ? { name: trimmedName } : {}),
-            schedule,
-            status,
-            capacity,
-          });
-          navigate(`/batches/${batch.id}`);
+          setSaving(true);
+          try {
+            await updateBatchInfo(batch.id, {
+              ...(trimmedName.length >= 2 ? { name: trimmedName } : {}),
+              schedule,
+              status,
+              capacity,
+            });
+            navigate(`/batches/${batch.id}`);
+          } finally {
+            setSaving(false);
+          }
         }}
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
       >
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Batch Name</label>
+          <label htmlFor="batch-settings-name" className="block text-xs font-semibold text-slate-700">
+            Batch Name
+          </label>
           <input
+            id="batch-settings-name"
             type="text"
             required
             minLength={2}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">New Schedule</label>
+          <label htmlFor="batch-settings-schedule" className="block text-xs font-semibold text-slate-700">
+            Class Schedule
+          </label>
           <input
+            id="batch-settings-schedule"
             type="text"
             value={schedule}
             onChange={(e) => setSchedule(e.target.value)}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Batch Capacity (1–200)</label>
+          <label htmlFor="batch-settings-capacity" className="block text-xs font-semibold text-slate-700">
+            Batch Capacity (1–200)
+          </label>
           <input
+            id="batch-settings-capacity"
             type="number"
             min={1}
             max={200}
             value={capacity}
             onChange={(e) => setCapacity(Math.min(200, Math.max(1, Number(e.target.value) || 45)))}
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Cohort Status</label>
+          <label htmlFor="batch-settings-status" className="block text-xs font-semibold text-slate-700">
+            Cohort Status
+          </label>
           <select
+            id="batch-settings-status"
             value={status}
             onChange={(e) => setStatus(e.target.value as "active" | "upcoming" | "completed")}
             className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm"
@@ -431,9 +475,10 @@ export const TransferBatchScreen: React.FC = () => {
           </Link>
           <button
             type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            disabled={saving}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
           >
-            Save Transfer
+            {saving ? "Saving..." : "Save Settings"}
           </button>
         </div>
       </form>
@@ -443,9 +488,11 @@ export const TransferBatchScreen: React.FC = () => {
 
 export const RemoveBatchScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, removeBatch } = useLmsStore();
+  const { batches, students, removeBatch, isMockMode } = useLmsStore();
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
+  const [removing, setRemoving] = useState(false);
+
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
   const affectedCount = students.filter((s) => s.batchId === batch.id).length;
@@ -453,12 +500,13 @@ export const RemoveBatchScreen: React.FC = () => {
   return (
     <div className="max-w-lg space-y-6">
       <BackLink to={`/batches/${batch.id}`} label={`Back to ${batch.name}`} />
-      <PageHeader title="Remove Batch" subtitle="Confirm batch removal." />
+      <PageHeader title="Remove Batch" subtitle="Confirm permanent batch removal." />
 
       <div className="rounded-xl border border-rose-200 bg-white p-6 shadow-sm space-y-4">
         <p className="text-sm text-slate-700">
-          Are you sure you want to remove <strong>{batch.name}</strong> ({batch.code})? This will
-          remove {affectedCount} enrolled student record(s) from this local preview.
+          Are you sure you want to remove <strong>{batch.name}</strong>? This will unenroll{" "}
+          {affectedCount} {affectedCount === 1 ? "student" : "students"} from this cohort
+          {isMockMode ? " in this local preview." : "."}
         </p>
         <div className="flex items-center justify-end gap-2.5">
           <Link
@@ -469,17 +517,22 @@ export const RemoveBatchScreen: React.FC = () => {
           </Link>
           <button
             type="button"
-            onClick={() => {
-              removeBatch(batch.id);
-              navigate("/batches");
+            disabled={removing}
+            onClick={async () => {
+              setRemoving(true);
+              try {
+                await removeBatch(batch.id);
+                navigate("/batches");
+              } finally {
+                setRemoving(false);
+              }
             }}
-            className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+            className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
           >
-            Confirm Remove
+            {removing ? "Removing..." : "Confirm Remove"}
           </button>
         </div>
       </div>
     </div>
   );
 };
-

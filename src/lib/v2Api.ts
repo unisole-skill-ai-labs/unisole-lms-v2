@@ -86,7 +86,34 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function tryRefreshToken(): Promise<string | null> {
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) return null;
+  if (!refreshInFlight) {
+    refreshInFlight = fetch(`${API_BASE}/api/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => ({}));
+        const nextToken = data?.token || data?.accessToken || null;
+        if (nextToken) setStoredToken(nextToken);
+        if (data?.refreshToken) setStoredRefreshToken(data.refreshToken);
+        return nextToken;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+async function request<T>(path: string, init?: RequestInit, allowRetry = true): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
@@ -95,6 +122,23 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers || {}),
     },
   });
+  if (
+    res.status === 401 &&
+    allowRetry &&
+    !path.startsWith("/api/auth/login") &&
+    !path.startsWith("/api/auth/admin-login") &&
+    !path.startsWith("/api/auth/password-login") &&
+    !path.startsWith("/api/auth/verify-otp") &&
+    !path.startsWith("/api/auth/refresh") &&
+    getStoredRefreshToken()
+  ) {
+    const renewed = await tryRefreshToken();
+    if (renewed) {
+      return request<T>(path, init, false);
+    }
+    setStoredToken(null);
+    setStoredRefreshToken(null);
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const errMsg =
@@ -166,11 +210,12 @@ export const v2Api = {
 
   // Public dropdown options
   getColleges: () => request<any[]>("/api/public/colleges"),
-  getBranches: (collegeId?: string) =>
+  getBranches: (collegeId?: string, signal?: AbortSignal) =>
     request<any[]>(
       collegeId
         ? `/api/public/branches?collegeId=${encodeURIComponent(collegeId)}`
-        : "/api/public/branches"
+        : "/api/public/branches",
+      signal ? { signal } : undefined
     ),
 
   // Masquerade / Impersonation (backend expects { userId })
@@ -183,11 +228,15 @@ export const v2Api = {
       }
     ),
   stopImpersonation: () =>
-    request<{ success?: boolean }>("/api/auth/impersonate/stop", { method: "POST" }),
+    request<{ success?: boolean }>("/api/auth/impersonate/stop", {
+      method: "POST",
+      keepalive: true,
+    }),
 
   // Mentors (mentorId MUST be users.id)
   listMentors: () => request<{ mentors: any[] }>("/api/v2/mentors"),
-  getMentor: (mentorId: string) => request<any>(`/api/v2/mentors/${mentorId}`),
+  getMentor: (mentorId: string) =>
+    request<{ mentor: any; batches: any[]; ratings: any[] }>(`/api/v2/mentors/${mentorId}`),
   createMentor: (body: { name: string; email?: string; phone?: string; specialization?: string }) =>
     request<{ mentor: any }>("/api/v2/mentors", { method: "POST", body: JSON.stringify(body) }),
   deleteMentor: (mentorId: string) =>
@@ -242,20 +291,181 @@ export const v2Api = {
       method: "POST",
       body: JSON.stringify({ userIds }),
     }),
+  createAndAssignStudent: (
+    batchId: string,
+    body: {
+      name: string;
+      phone: string;
+      email?: string;
+      rollNumber?: string;
+      collegeName?: string;
+    }
+  ) =>
+    request<{ student: any; reusedExisting?: boolean }>(
+      `/api/v2/batches/${batchId}/students/create`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
   removeStudentFromBatch: (batchId: string, studentUserId: string) =>
     request<any>(`/api/v2/batches/${batchId}/students/${studentUserId}`, {
       method: "DELETE",
     }),
 
+  // Batch Operations (Lectures, Transcripts, Materials, Assignments, Submissions, Logbooks)
+  getBatchLectures: (batchId: string) =>
+    request<{ lectures: any[] }>(`/api/v2/batches/${batchId}/lectures`),
+  createLecture: (
+    batchId: string,
+    body: { title: string; videoUrl?: string; durationMinutes?: number; description?: string; status?: string }
+  ) =>
+    request<{ lecture: any }>(`/api/v2/batches/${batchId}/lectures`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getLectureTranscript: (batchId: string, lectureId: string) =>
+    request<{ transcript: any }>(`/api/v2/batches/${batchId}/lectures/${lectureId}/transcript`),
+  uploadTranscript: (
+    batchId: string,
+    lectureId: string,
+    body: { text: string; language?: string }
+  ) =>
+    request<{ transcript: any }>(
+      `/api/v2/batches/${batchId}/lectures/${lectureId}/transcript`,
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+  uploadTranscriptFile: async (
+    batchId: string,
+    lectureId: string,
+    file: File,
+    language = "en"
+  ): Promise<{ transcript: any }> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("language", language);
+    const token = getStoredToken();
+    const res = await fetch(
+      `${API_BASE}/api/v2/batches/${batchId}/lectures/${lectureId}/transcript/upload`,
+      {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      }
+    );
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.message || data?.error || `Upload failed (${res.status})`);
+    return data;
+  },
+  getBatchMaterials: (batchId: string) =>
+    request<{ materials: any[] }>(`/api/v2/batches/${batchId}/materials`),
+  createMaterial: (
+    batchId: string,
+    body: { title: string; type?: string; url?: string; content?: string; description?: string }
+  ) =>
+    request<{ material: any }>(`/api/v2/batches/${batchId}/materials`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  uploadMaterialFile: async (
+    batchId: string,
+    file: File,
+    meta: { title?: string; type?: string; content?: string }
+  ): Promise<{ material: any }> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (meta.title) fd.append("title", meta.title);
+    if (meta.type) fd.append("type", meta.type);
+    if (meta.content) fd.append("content", meta.content);
+    const token = getStoredToken();
+    const res = await fetch(`${API_BASE}/api/v2/batches/${batchId}/materials/upload`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: fd,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.message || data?.error || `Upload failed (${res.status})`);
+    return data;
+  },
+  openAuthorizedFile: async (url: string, fallbackName = "material"): Promise<void> => {
+    const fullUrl = url.startsWith("http") ? url : `${API_BASE}${url}`;
+    const token = getStoredToken();
+    const res = await fetch(fullUrl, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.message || errData?.error || `Download failed (${res.status})`);
+    }
+    const blob = await res.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const opened = window.open(objUrl, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = fallbackName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(objUrl), 60_000);
+  },
+  getBatchAssignments: (batchId: string) =>
+    request<{ assignments: any[] }>(`/api/v2/batches/${batchId}/assignments`),
+  createAssignment: (
+    batchId: string,
+    body: {
+      title: string;
+      description?: string;
+      dueDate?: string;
+      maxMarks?: number;
+      attachmentUrl?: string;
+    }
+  ) =>
+    request<{ assignment: any }>(`/api/v2/batches/${batchId}/assignments`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  getBatchSubmissions: (batchId: string) =>
+    request<{ submissions: any[] }>(`/api/v2/batches/${batchId}/submissions`),
+  getAssignmentSubmissions: (batchId: string, assignmentId: string) =>
+    request<{ submissions: any[] }>(
+      `/api/v2/batches/${batchId}/assignments/${assignmentId}/submissions`
+    ),
+  reviewSubmission: (
+    batchId: string,
+    submissionId: string,
+    body: { reviewStatus: string; adminComment?: string }
+  ) =>
+    request<{ submission: any }>(
+      `/api/v2/batches/${batchId}/submissions/${submissionId}/review`,
+      { method: "PATCH", body: JSON.stringify(body) }
+    ),
+  getBatchLogbooks: (batchId: string, studentId?: string) => {
+    const qs = studentId ? `?studentId=${encodeURIComponent(studentId)}` : "";
+    return request<{ entries: any[] }>(`/api/v2/batches/${batchId}/logbooks${qs}`);
+  },
+  verifyLogbookEntry: (
+    batchId: string,
+    entryId: string,
+    body: { status: "VERIFIED" | "NEEDS_REVISION"; reviewerNote?: string }
+  ) =>
+    request<{ entry: any }>(`/api/v2/batches/${batchId}/logbooks/${entryId}/verify`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
   // Inbox & Broadcasts
   getBatchInbox: (batchId: string) =>
     request<{ threads: any[] }>(`/api/v2/batches/${batchId}/inbox`),
+  getBatchMessages: (batchId: string) =>
+    request<{ messages: any[] }>(`/api/v2/batches/${batchId}/inbox/messages`),
   getStudentMessages: (batchId: string, studentId: string) =>
     request<{ messages: any[] }>(`/api/v2/batches/${batchId}/inbox/students/${studentId}`),
   sendBatchMessage: (
     batchId: string,
     studentId: string,
-    body: { text: string; attachmentLabel?: string }
+    body: { text: string; attachmentLabel?: string; channel?: "MENTOR" | "ADMIN" }
   ) =>
     request<any>(`/api/v2/batches/${batchId}/inbox/students/${studentId}`, {
       method: "POST",
@@ -264,7 +474,7 @@ export const v2Api = {
   getBatchBroadcasts: (batchId: string) =>
     request<{ broadcasts: any[] }>(`/api/v2/batches/${batchId}/broadcasts`),
   createBatchBroadcast: (batchId: string, body: Record<string, any>) =>
-    request<any>(`/api/v2/batches/${batchId}/broadcasts`, {
+    request<{ broadcast: any; telegramDelivery?: any }>(`/api/v2/batches/${batchId}/broadcasts`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
@@ -273,16 +483,46 @@ export const v2Api = {
 
   // Student Portal
   getStudentDashboard: () => request<any>("/api/v2/student/dashboard"),
-  getStudentLogbook: () => request<any>("/api/v2/student/logbook"),
+  getStudentLectures: () => request<{ lectures: any[] }>("/api/v2/student/lectures"),
+  getStudentLectureTranscript: (lectureId: string) =>
+    request<{ transcript: any }>(`/api/v2/student/lectures/${lectureId}/transcript`),
+  getStudentMaterials: () => request<{ materials: any[] }>("/api/v2/student/materials"),
+  getStudentAssignments: () =>
+    request<{ assignments: any[]; submissions: any[] }>("/api/v2/student/assignments"),
+  getStudentLogbook: () => request<{ entries: any[]; summary?: any }>("/api/v2/student/logbook"),
   createStudentLogEntry: (body: Record<string, any>) =>
     request<any>("/api/v2/student/logbook", { method: "POST", body: JSON.stringify(body) }),
-  rateLecture: (lectureId: string, body: { rating: number; comment?: string }) =>
+  rateLecture: (
+    lectureId: string,
+    body: { mentorUserId: string; batchId?: string; rating: number; feedback?: string }
+  ) =>
     request<any>(`/api/v2/student/lectures/${lectureId}/rate`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  getStudentChat: () => request<any>("/api/v2/student/chat"),
-  sendStudentChat: (body: { batchId: string; text: string; attachmentLabel?: string }) =>
+  getStudentChat: () => request<{ messages: any[] }>("/api/v2/student/chat"),
+  sendStudentChat: (body: {
+    batchId: string;
+    text: string;
+    attachmentLabel?: string;
+    channel?: "MENTOR" | "ADMIN";
+  }) =>
     request<any>("/api/v2/student/chat", { method: "POST", body: JSON.stringify(body) }),
-  getStudentAnnouncements: () => request<any>("/api/v2/student/announcements"),
+  getStudentAnnouncements: () =>
+    request<{ announcements: any[] }>("/api/v2/student/announcements"),
+
+  // Telegram Bot module
+  getTelegramMe: () =>
+    request<{
+      id: string;
+      name: string;
+      phone: string;
+      telegramLinked: boolean;
+      telegramUsername: string | null;
+      botUsername: string;
+    }>("/api/telegram-bot/me"),
+  getTelegramBatchStats: () =>
+    request<{ stats: Record<string, { total: number; linked: number }>; botUsername: string }>(
+      "/api/telegram-bot/batches/stats"
+    ),
 };
