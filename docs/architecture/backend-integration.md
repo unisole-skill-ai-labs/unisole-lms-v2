@@ -33,3 +33,7 @@ flowchart LR
 5. **Backend Repo Reference:** `unisole-skill-ai-labs/unisole-engine` (branches: `staging` → `production`).
 6. **SSO Handoff (`/sso`):** `SsoCallbackScreen` exchanges one-time `?code=...` tokens from `unisole-seo` (`crs_int_*` / `pwy_int_*` internship redirects) via `POST /api/auth/sso/exchange`, stores the returned JWT/refresh token, and routes learners to `/student` (staff to their portal home).
 7. **Lazy Batch Loading & Overview (`GET /api/v2/admin/overview`):** Admin/mentor boot loads only mentors, batches, and overview KPIs (eliminating the N+1 40-batch storm); individual batch details load lazily via `ensureBatchLoaded(batchId)`, and student dashboard/profile display `enrolledCourses`.
+8. **Mentor Portal Backend (`unisole-engine` `drizzle/0016_mentor_portal_backend.sql`):**
+   - `GET /api/v2/batches` & `/:batchId` return enriched `attendanceAvg`, `completionAvg` (lecture pace), `pendingLogs`, `pendingSubmissions`, and `unreadMessages` so the Mentor **My Batches** dashboard and notification bell stay accurate with lazy batch loading.
+   - Student phone numbers are redacted (`null`) server-side for non-admin mentors across roster, Telegram list, and logbooks.
+   - `lessons.meeting_link` (`classLink`) is separated from post-class `lessons.video_url`; mentors manage `videoUrl`, transcripts (`DELETE /transcript`), soft-deletes, numeric submission `marks` (`0–500`), bidirectional chat read receipts (`delivered_at` / `read_at`), and persistent `notices.channel` + `notice_reads` receipts.
