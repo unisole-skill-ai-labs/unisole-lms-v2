@@ -1,7 +1,6 @@
-import React, { useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
-  AlertTriangle,
   ArrowRight,
   BookOpen,
   CalendarCheck,
@@ -15,6 +14,10 @@ import {
 } from "lucide-react";
 import { EntityNavCard, PageHeader, StatCard } from "@/components/ui/Primitives";
 import { BentoGrid, BentoItem } from "@/components/ui/Motion";
+import {
+  TelegramConnectBanner,
+  useTelegramBotStatus,
+} from "@/components/common/TelegramConnectBanner";
 import { useLmsStore } from "@/data/mockDb";
 
 export const StudentDashboardScreen: React.FC = () => {
@@ -29,7 +32,9 @@ export const StudentDashboardScreen: React.FC = () => {
     logs,
     broadcasts,
     isMockMode,
+    masqueradeStudentId,
     refreshLiveData,
+    verifyStudentTelegram,
   } = useLmsStore();
 
   const [pullDistance, setPullDistance] = useState(0);
@@ -37,6 +42,20 @@ export const StudentDashboardScreen: React.FC = () => {
   const touchStartY = useRef<number | null>(null);
 
   const student = students.find((s) => s.id === activeStudentId);
+  const handleLinked = useCallback(
+    (handle: string | null) => {
+      if (student?.id && !masqueradeStudentId) {
+        verifyStudentTelegram(student.id, handle || "");
+      }
+    },
+    [student?.id, masqueradeStudentId, verifyStudentTelegram]
+  );
+  const tgStatus = useTelegramBotStatus({
+    initialLinked: Boolean(student?.telegramVerified),
+    initialHandle: student?.telegramHandle || null,
+    masquerade: Boolean(masqueradeStudentId),
+    onLinked: handleLinked,
+  });
   const batch = student?.batchId ? batches.find((b) => b.id === student.batchId) : undefined;
   const mentorName =
     batch?.mentorName || (batch?.mentorId ? mentors.find((m) => m.id === batch.mentorId)?.name : null) || "Unassigned";
@@ -143,23 +162,14 @@ export const StudentDashboardScreen: React.FC = () => {
         subtitle={subtitleParts.join(" · ")}
       />
 
-      {!student.telegramVerified && (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-950 shadow-sm"
-        >
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-            <AlertTriangle className="h-5 w-5" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-amber-900">
-              Telegram not linked — you might be missing some important notifications
-            </p>
-            <p className="text-xs leading-relaxed text-amber-800">
-              Your Telegram is not linked, so contact your mentor to help you connect with Telegram.
-            </p>
-          </div>
-        </div>
+      {!tgStatus.linked && (
+        <TelegramConnectBanner
+          title="Telegram not linked — you might be missing some important notifications"
+          phone={student.phone}
+          masquerade={Boolean(masqueradeStudentId)}
+          status={tgStatus}
+          showRefresh
+        />
       )}
 
       {!batch && (
