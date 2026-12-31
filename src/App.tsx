@@ -36,6 +36,7 @@ import {
 } from "@/pages/mentors/MentorViewsScreens";
 import {
   AssignBatchToMentorScreen,
+  EditMentorScreen,
   RemoveMentorScreen,
   TransferBatchBetweenMentorsScreen,
   UnassignBatchFromMentorScreen,
@@ -318,6 +319,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/mentors/:mentorId/batches" element={<RoleRoute allowed={["admin"]}><MentorBatchesListScreen /></RoleRoute>} />
         <Route path="/mentors/:mentorId/attendance" element={<RoleRoute allowed={["admin"]}><MentorAttendanceScreen /></RoleRoute>} />
         <Route path="/mentors/:mentorId/students" element={<RoleRoute allowed={["admin"]}><StudentsPerMentorScreen /></RoleRoute>} />
+        <Route path="/mentors/:mentorId/edit" element={<RoleRoute allowed={["admin"]}><EditMentorScreen /></RoleRoute>} />
         <Route path="/mentors/:mentorId/remove" element={<RoleRoute allowed={["admin"]}><RemoveMentorScreen /></RoleRoute>} />
         <Route path="/mentors/:mentorId/assign-batch" element={<RoleRoute allowed={["admin"]}><AssignBatchToMentorScreen /></RoleRoute>} />
         <Route path="/mentors/:mentorId/unassign-batch" element={<RoleRoute allowed={["admin"]}><UnassignBatchFromMentorScreen /></RoleRoute>} />

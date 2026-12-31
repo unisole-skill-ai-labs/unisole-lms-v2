@@ -238,7 +238,7 @@ export const BroadcastDetailsScreen: React.FC = () => {
 
 export const TelegramVerificationListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students } = useLmsStore();
+  const { batches, students, persona } = useLmsStore();
   const batch = batches.find((b) => b.id === batchId);
   const [liveList, setLiveList] = useState<
     Array<{
@@ -315,7 +315,9 @@ export const TelegramVerificationListScreen: React.FC = () => {
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-slate-900">{stu.name || "Student"}</p>
                 <p className="truncate text-xs text-slate-500">
-                  {stu.rollNumber || "—"} · {stu.telegramHandle || stu.phone || ""}
+                  {[stu.rollNumber || "—", stu.telegramHandle || (persona === "admin" ? stu.phone : "")]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               </div>
               <StatusBadge
