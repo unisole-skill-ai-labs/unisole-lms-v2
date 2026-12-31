@@ -30,7 +30,6 @@ export const BatchInfoScreen: React.FC = () => {
     logs,
     broadcasts,
     persona,
-    isMockMode,
     updateBatchInfo,
     syncBatchRoster,
   } = useLmsStore();
@@ -61,7 +60,7 @@ export const BatchInfoScreen: React.FC = () => {
     );
   }
 
-  const isAdmin = isMockMode || persona === "admin";
+  const isAdmin = persona === "admin";
   const mentorName =
     batch.mentorName || mentors.find((m) => m.id === batch.mentorId)?.name || "Unassigned";
   const batchStudents = students.filter((s) => s.batchId === batch.id);

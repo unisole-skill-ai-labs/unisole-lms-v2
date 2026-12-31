@@ -6,8 +6,8 @@ import { useLmsStore } from "@/data/mockDb";
 
 export const InboxScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, messages, persona, isMockMode } = useLmsStore();
-  const isAdmin = isMockMode || persona === "admin";
+  const { batches, students, messages, persona } = useLmsStore();
+  const isAdmin = persona === "admin";
   const [channelFilter, setChannelFilter] = useState<"all" | "mentor" | "admin">("all");
   const batch = batches.find((b) => b.id === batchId);
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
@@ -183,8 +183,8 @@ export const InboxStudentsListScreen: React.FC = () => {
 
 export const StudentMessageScreen: React.FC = () => {
   const { batchId, studentId } = useParams<{ batchId: string; studentId: string }>();
-  const { batches, students, messages, sendChatMessage, persona, isMockMode } = useLmsStore();
-  const isAdmin = isMockMode || persona === "admin";
+  const { batches, students, messages, sendChatMessage, persona } = useLmsStore();
+  const isAdmin = persona === "admin";
   const [channelTab, setChannelTab] = useState<"all" | "mentor" | "admin">("all");
   const [replyChannel, setReplyChannel] = useState<"mentor" | "admin">("mentor");
   const [text, setText] = useState("");

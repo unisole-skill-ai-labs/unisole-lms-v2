@@ -20,7 +20,7 @@ export const MentorCredentialsModal: React.FC<MentorCredentialsModalProps> = ({
   const primaryId = credentials.email || credentials.username;
   const shareText = [
     `Hello ${mentorName},`,
-    `Your Unisole LMS v2 mentor login is ready:`,
+    `Your Unisole LMS mentor login is ready:`,
     ``,
     `Portal: ${portalUrl}`,
     `Login ID: ${primaryId}`,

@@ -1,30 +1,41 @@
-import React, { useEffect, useState } from "react";
-import { BookOpen, ChevronRight, Download, ExternalLink, FileText, Star } from "lucide-react";
+import React, { useState } from "react";
+import { BookOpen, ChevronRight, Download, FileText, Star } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
+import { VideoPlayer } from "@/components/lms/VideoPlayer";
+import { ResourcePreviewer } from "@/components/lms/ResourcePreviewer";
 import { useLmsStore } from "@/data/mockDb";
 import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 
 export const StudentLecturesListScreen: React.FC = () => {
   const { students, activeStudentId, lectures } = useLmsStore();
-  const student = students.find((s) => s.id === activeStudentId) || students[0];
-  const list = lectures.filter((l) => l.batchId === student?.batchId);
+  const student = students.find((s) => s.id === activeStudentId);
+  const hasBatch = Boolean(student?.batchId);
+  const list = hasBatch ? lectures.filter((l) => l.batchId === student?.batchId) : [];
 
   return (
     <div className="space-y-6">
       <BackLink to="/student" label="Back to Student Dashboard" />
       <PageHeader
         title="Lectures"
-        subtitle={`${list.length} ${list.length === 1 ? "session" : "sessions"} in your batch`}
+        subtitle={
+          hasBatch
+            ? `${list.length} ${list.length === 1 ? "session" : "sessions"} in your batch`
+            : "Batch assignment pending"
+        }
       />
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {list.length === 0 ? (
           <div className="p-10 text-center space-y-2">
             <BookOpen className="mx-auto h-8 w-8 text-slate-300" />
-            <p className="text-sm font-medium text-slate-700">No lectures yet</p>
+            <p className="text-sm font-medium text-slate-700">
+              {hasBatch ? "No lectures yet" : "You aren't assigned to a batch yet"}
+            </p>
             <p className="text-xs text-slate-500">
-              Your batch lectures and class transcripts will appear here once published.
+              {hasBatch
+                ? "Your batch lectures and recordings will appear here once published."
+                : "Once you're added to a cohort, your lectures and recordings will show up here."}
             </p>
           </div>
         ) : (
@@ -44,7 +55,6 @@ export const StudentLecturesListScreen: React.FC = () => {
                     {lec.date} · {lec.time} · {lec.durationMins} mins
                   </p>
                   <div className="mt-2 flex sm:hidden flex-wrap items-center gap-1.5">
-                    {lec.hasTranscript && <StatusBadge label="Transcript" tone="info" />}
                     <StatusBadge
                       label={lec.status}
                       tone={lec.status === "completed" ? "success" : "warning"}
@@ -54,7 +64,6 @@ export const StudentLecturesListScreen: React.FC = () => {
               </div>
               <div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0">
                 <div className="hidden sm:flex items-center gap-2">
-                  {lec.hasTranscript && <StatusBadge label="Transcript" tone="info" />}
                   <StatusBadge
                     label={lec.status}
                     tone={lec.status === "completed" ? "success" : "warning"}
@@ -84,25 +93,6 @@ export const StudentLectureDetailsScreen: React.FC = () => {
         subtitle={`${lecture.date} · ${lecture.time} · ${lecture.durationMins} mins`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {lecture.videoUrl && (
-              <a
-                href={lecture.videoUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Watch Video
-              </a>
-            )}
-            {lecture.hasTranscript && (
-              <Link
-                to={`/student/lectures/${lecture.id}/transcript`}
-                className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                View Transcript
-              </Link>
-            )}
             <Link
               to={`/student/lectures/${lecture.id}/rate`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
@@ -114,117 +104,17 @@ export const StudentLectureDetailsScreen: React.FC = () => {
         }
       />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-2">
+      {lecture.videoUrl && (
+        <VideoPlayer url={lecture.videoUrl} title={lecture.title} />
+      )}
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-2">
         <h3 className="text-sm font-semibold text-slate-900">Session Summary</h3>
         <p className="text-sm text-slate-600">
           {lecture.transcriptSummary ||
             lecture.description ||
-            "Summary & transcript will appear once processed."}
+            "Session notes and summary will appear once available."}
         </p>
-      </div>
-    </div>
-  );
-};
-
-function formatSegmentTime(seconds: number | undefined): string {
-  const s = Math.max(0, Math.floor(Number(seconds) || 0));
-  const mins = Math.floor(s / 60);
-  const secs = s % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
-export const StudentClassTranscriptScreen: React.FC = () => {
-  const { lectureId } = useParams<{ lectureId: string }>();
-  const { lectures } = useLmsStore();
-  const lecture = lectures.find((l) => l.id === lectureId);
-  const [transcript, setTranscript] = useState<{
-    version?: number;
-    language?: string;
-    wordCount?: number;
-    processingStatus?: string;
-    normalizedText?: string;
-    segments?: Array<{ start?: number; end?: number; text?: string }>;
-  } | null>(null);
-  const [loading, setLoading] = useState(!USE_MOCK_DATA);
-  const [errorMsg, setErrorMsg] = useState("");
-
-  useEffect(() => {
-    if (!lectureId || USE_MOCK_DATA) {
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    setErrorMsg("");
-    v2Api
-      .getStudentLectureTranscript(lectureId)
-      .then((res) => {
-        if (!cancelled) setTranscript(res.transcript || null);
-      })
-      .catch((err) => {
-        if (!cancelled) setErrorMsg(err?.message || "Transcript unavailable.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [lectureId]);
-
-  if (!lecture) return <BackLink to="/student/lectures" label="Back to Lectures" />;
-
-  const text = USE_MOCK_DATA ? lecture.transcriptFull || "" : transcript?.normalizedText || "";
-  const segments = USE_MOCK_DATA ? [] : Array.isArray(transcript?.segments) ? transcript.segments : [];
-
-  return (
-    <div className="space-y-6">
-      <BackLink to={`/student/lectures/${lecture.id}`} label="Back to Lecture Details" />
-      <PageHeader title="Class Transcript" subtitle={lecture.title} />
-
-      {transcript && (
-        <div className="flex flex-wrap items-center gap-2">
-          {transcript.version !== undefined && (
-            <StatusBadge label={`v${transcript.version}`} tone="info" />
-          )}
-          {transcript.language && (
-            <StatusBadge label={transcript.language.toUpperCase()} tone="neutral" />
-          )}
-          {transcript.wordCount !== undefined && (
-            <StatusBadge label={`${transcript.wordCount} words`} tone="neutral" />
-          )}
-          {transcript.processingStatus && (
-            <StatusBadge
-              label={transcript.processingStatus}
-              tone={transcript.processingStatus === "COMPLETED" ? "success" : "warning"}
-            />
-          )}
-        </div>
-      )}
-
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
-        {loading ? (
-          <p className="text-sm text-slate-500">Loading transcript...</p>
-        ) : errorMsg ? (
-          <p className="text-sm text-rose-600">{errorMsg}</p>
-        ) : !text ? (
-          <p className="text-sm text-slate-500">Transcript unavailable.</p>
-        ) : segments.length > 0 ? (
-          segments.map((seg, i) => (
-            <div key={i} className="flex items-start gap-3 text-xs leading-relaxed">
-              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-600">
-                {formatSegmentTime(seg.start)}
-              </span>
-              <p className="text-slate-700 whitespace-pre-wrap">{seg.text}</p>
-            </div>
-          ))
-        ) : (
-          text.split("\n").map((line, i) => (
-            <p key={i} className="font-mono text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
-              {line}
-            </p>
-          ))
-        )}
       </div>
     </div>
   );
@@ -235,7 +125,7 @@ export const RateMentorSessionScreen: React.FC = () => {
   const { lectures, batches, students, activeStudentId, masqueradeStudentId } = useLmsStore();
   const navigate = useNavigate();
   const lecture = lectures.find((l) => l.id === lectureId);
-  const student = students.find((s) => s.id === activeStudentId) || students[0];
+  const student = students.find((s) => s.id === activeStudentId);
   const batch = batches.find((b) => b.id === (lecture?.batchId || student?.batchId));
 
   const [rating, setRating] = useState(5);
@@ -347,24 +237,33 @@ export const RateMentorSessionScreen: React.FC = () => {
 
 export const StudentStudyMaterialListScreen: React.FC = () => {
   const { students, activeStudentId, materials } = useLmsStore();
-  const student = students.find((s) => s.id === activeStudentId) || students[0];
-  const list = materials.filter((m) => m.batchId === student?.batchId);
+  const student = students.find((s) => s.id === activeStudentId);
+  const hasBatch = Boolean(student?.batchId);
+  const list = hasBatch ? materials.filter((m) => m.batchId === student?.batchId) : [];
 
   return (
     <div className="space-y-6">
       <BackLink to="/student" label="Back to Student Dashboard" />
       <PageHeader
         title="Study Material"
-        subtitle={`${list.length} ${list.length === 1 ? "resource" : "resources"} available`}
+        subtitle={
+          hasBatch
+            ? `${list.length} ${list.length === 1 ? "resource" : "resources"} available`
+            : "Batch assignment pending"
+        }
       />
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {list.length === 0 ? (
           <div className="p-10 text-center space-y-2">
             <FileText className="mx-auto h-8 w-8 text-slate-300" />
-            <p className="text-sm font-medium text-slate-700">No study material yet</p>
+            <p className="text-sm font-medium text-slate-700">
+              {hasBatch ? "No study material yet" : "You aren't assigned to a batch yet"}
+            </p>
             <p className="text-xs text-slate-500">
-              PDFs, slides, and notes for your cohort will show up here when added.
+              {hasBatch
+                ? "PDFs, slides, and notes for your cohort will show up here when added."
+                : "Once you're added to a cohort, your PDFs, slides, and notes will appear here."}
             </p>
           </div>
         ) : (
@@ -401,87 +300,72 @@ export const MaterialViewerDownloadScreen: React.FC = () => {
   const { materialId } = useParams<{ materialId: string }>();
   const { materials } = useLmsStore();
   const mat = materials.find((m) => m.id === materialId);
+  const [selectedIdx, setSelectedIdx] = useState(0);
   const [downloaded, setDownloaded] = useState(false);
 
   if (!mat) return <BackLink to="/student/materials" label="Back to Study Material" />;
 
-  const firstResource = mat.resources?.[0];
+  const resources = mat.resources || [];
+  const activeResource = resources[selectedIdx] || resources[0];
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="max-w-4xl space-y-6">
       <BackLink to="/student/materials" label="Back to Study Material" />
       <PageHeader
         title={mat.title}
         subtitle={`${mat.type} · ${mat.sizeLabel} · ${mat.uploadedBy}`}
         actions={
-          firstResource?.url ? (
-            firstResource.url.startsWith("/api/v2/materials/") ? (
-              <button
-                type="button"
-                onClick={() => void v2Api.openAuthorizedFile(firstResource.url, firstResource.title || mat.title)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Open / Download File
-              </button>
-            ) : (
-              <a
-                href={firstResource.url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Open Resource
-              </a>
-            )
-          ) : (
+          !activeResource?.url ? (
             <button
               type="button"
               onClick={() => setDownloaded(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
             >
               <Download className="h-3.5 w-3.5" />
               {downloaded ? "Downloaded" : "Download File"}
             </button>
-          )
+          ) : undefined
         }
       />
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
-        {mat.content && <p className="text-sm leading-relaxed text-slate-700 whitespace-pre-wrap">{mat.content}</p>}
-        {mat.resources && mat.resources.length > 0 && (
-          <div className="space-y-2 border-t border-slate-100 pt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Attached Resources
-            </p>
-            {mat.resources.map((r, i) =>
-              r.url?.startsWith("/api/v2/materials/") ? (
+      {activeResource?.url && (
+        <ResourcePreviewer
+          key={activeResource.url}
+          url={activeResource.url}
+          title={activeResource.title || mat.title}
+          defaultOpen
+        />
+      )}
+
+      {(mat.content || resources.length > 1) && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          {mat.content && (
+            <div className="rich-content whitespace-pre-wrap">{mat.content}</div>
+          )}
+          {resources.length > 1 && (
+            <div className="space-y-2 border-t border-slate-100 pt-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Attached Resources
+              </p>
+              {resources.map((r, i) => (
                 <button
                   key={i}
                   type="button"
-                  onClick={() => void v2Api.openAuthorizedFile(r.url, r.title || mat.title)}
-                  className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+                  onClick={() => setSelectedIdx(i)}
+                  className={`flex w-full items-center justify-between gap-2 rounded-xl border px-4 py-3 text-left text-sm font-medium transition-colors ${
+                    i === selectedIdx
+                      ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                      : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                  }`}
                 >
                   <span className="truncate">{r.title || mat.title}</span>
-                  <Download className="h-4 w-4 shrink-0" />
+                  <FileText className="h-4 w-4 shrink-0" />
                 </button>
-              ) : (
-                <a
-                  key={i}
-                  href={r.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-4 py-3 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
-                >
-                  <span className="truncate">{r.title || r.url}</span>
-                  <ExternalLink className="h-4 w-4 shrink-0" />
-                </a>
-              )
-            )}
-          </div>
-        )}
-      </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
