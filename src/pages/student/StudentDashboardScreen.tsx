@@ -146,19 +146,27 @@ export const StudentDashboardScreen: React.FC = () => {
       {!student.telegramVerified && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-950 shadow-sm"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-950 shadow-sm"
         >
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-            <AlertTriangle className="h-5 w-5" />
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+              <AlertTriangle className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-amber-900">
+                Telegram not linked — you might be missing some important notifications
+              </p>
+              <p className="text-xs leading-relaxed text-amber-800">
+                Connect your Telegram account in 1 tap to receive live class links, announcements, and reminders.
+              </p>
+            </div>
           </div>
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-amber-900">
-              Telegram not linked — you might be missing some important notifications
-            </p>
-            <p className="text-xs leading-relaxed text-amber-800">
-              Your Telegram is not linked, so contact your mentor to help you connect with Telegram.
-            </p>
-          </div>
+          <Link
+            to="/student/telegram"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800"
+          >
+            Connect Telegram →
+          </Link>
         </div>
       )}
 
