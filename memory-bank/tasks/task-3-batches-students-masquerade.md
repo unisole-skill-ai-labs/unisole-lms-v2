@@ -17,3 +17,7 @@
 11. `Batch Attendance Details Screen` (`/batches/:batchId/attendance`)
 12. `Batch Student Performance Screen` (`/batches/:batchId/student-performance`)
 
+## Updates (2026-12-31)
+- Added Admin batch capacity (`1–200`, default `45`) in `Add Batch` and `Transfer Batch` (`PATCH /api/v2/batches/:batchId`).
+- Added hostname-based `API_BASE` and `USE_MOCK_DATA` auto-detection in `src/lib/v2Api.ts` for staging & production.
+
