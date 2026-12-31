@@ -8,7 +8,7 @@ import { useLmsStore } from "@/data/mockDb";
 export const MentorManagementScreen: React.FC = () => {
   const { mentors, batches } = useLmsStore();
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("active");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

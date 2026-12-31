@@ -88,14 +88,6 @@ export const StudentLogbookMentorViewScreen: React.FC = () => {
       <PageHeader
         title={`Student Logbook (Mentor View) — ${student.name}`}
         subtitle={`${student.rollNumber} · ${student.collegeName}`}
-        actions={
-          <Link
-            to={`/batches/${batch.id}/logbooks/${student.id}/logs`}
-            className="rounded-lg bg-violet-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-violet-700"
-          >
-            Open Daily Logs ({stuLogs.length})
-          </Link>
-        }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -117,6 +109,17 @@ export const StudentLogbookMentorViewScreen: React.FC = () => {
           icon={<GraduationCap className="h-5 w-5" />}
           accent="blue"
         />
+      </div>
+
+      <div>
+        <Link
+          to={`/batches/${batch.id}/logbooks/${student.id}/logs`}
+          className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-violet-700 transition-colors"
+        >
+          <GraduationCap className="h-4 w-4" />
+          Open Daily Logs ({stuLogs.length})
+          <ChevronRight className="h-4 w-4" />
+        </Link>
       </div>
     </div>
   );

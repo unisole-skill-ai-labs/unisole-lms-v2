@@ -14,7 +14,7 @@ function inferFormatFromFileName(name: string): StudyMaterial["type"] {
   if (["py", "js", "ts", "jsx", "tsx", "java", "c", "cpp", "sql", "html", "css", "json", "zip"].includes(ext)) {
     return "Code";
   }
-  return "Document";
+  return "PDF";
 }
 
 function formatBytes(bytes: number): string {
@@ -57,7 +57,7 @@ export const StudyMaterialListScreen: React.FC = () => {
       />
 
       <div className="flex flex-wrap items-center gap-1.5">
-        {(["all", "PDF", "Slides", "Code", "Video", "Document"] as const).map((tp) => (
+        {(["all", "PDF", "Slides", "Code", "Video"] as const).map((tp) => (
           <button
             key={tp}
             type="button"
@@ -310,7 +310,6 @@ export const UploadStudyMaterialScreen: React.FC = () => {
               <option value="Slides">Slides</option>
               <option value="Code">Code</option>
               <option value="Video">Video</option>
-              <option value="Document">Document</option>
             </select>
           </div>
           <div>

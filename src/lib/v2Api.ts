@@ -344,6 +344,20 @@ export const v2Api = {
     request<{ credentials: any; mentor: any }>(`/api/v2/mentors/${mentorId}/credentials`, {
       method: "POST",
     }),
+  updateMentor: (
+    mentorId: string,
+    body: {
+      name?: string;
+      email?: string;
+      phone?: string;
+      specialization?: string;
+      status?: "active" | "inactive";
+    }
+  ) =>
+    request<{ mentor: any }>(`/api/v2/mentors/${mentorId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
   deleteMentor: (mentorId: string) =>
     request<{ success: boolean }>(`/api/v2/mentors/${mentorId}`, { method: "DELETE" }),
   assignBatchToMentor: (mentorId: string, batchId: string) =>
@@ -429,6 +443,11 @@ export const v2Api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  updateLectureVideoUrl: (batchId: string, lectureId: string, videoUrl: string | null) =>
+    request<{ lecture: any }>(`/api/v2/batches/${batchId}/lectures/${lectureId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ videoUrl }),
+    }),
   getLectureTranscript: (batchId: string, lectureId: string) =>
     request<{ transcript: any }>(`/api/v2/batches/${batchId}/lectures/${lectureId}/transcript`),
   uploadTranscript: (
@@ -439,6 +458,11 @@ export const v2Api = {
     request<{ transcript: any }>(
       `/api/v2/batches/${batchId}/lectures/${lectureId}/transcript`,
       { method: "POST", body: JSON.stringify(body) }
+    ),
+  deleteTranscript: (batchId: string, lectureId: string) =>
+    request<{ success: boolean }>(
+      `/api/v2/batches/${batchId}/lectures/${lectureId}/transcript`,
+      { method: "DELETE" }
     ),
   uploadTranscriptFile: async (
     batchId: string,

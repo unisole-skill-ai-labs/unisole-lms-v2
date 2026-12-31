@@ -353,7 +353,8 @@ interface LmsStoreContextValue {
   broadcasts: Broadcast[];
   addMentor: (input: { name: string; email: string; phone: string; specialization: string; generateCredentials?: boolean }) => Promise<{ mentor: Mentor; credentials?: MentorCredentials }>;
   generateMentorCredentials: (mentorId: string) => Promise<MentorCredentials>;
-  removeMentor: (mentorId: string) => void;
+  updateMentor: (mentorId: string, patch: Partial<Pick<Mentor, "name" | "email" | "phone" | "specialization" | "status">>) => Promise<Mentor>;
+  removeMentor: (mentorId: string) => Promise<void>;
   assignBatchToMentor: (batchId: string, mentorId: string) => void;
   unassignBatchFromMentor: (batchId: string) => void;
   transferBatchBetweenMentors: (batchId: string, toMentorId: string) => void;
@@ -363,10 +364,12 @@ interface LmsStoreContextValue {
   addStudentToBatch: (batchId: string, input: { name: string; phone: string; email: string; rollNumber: string; collegeName: string }) => Promise<Student>;
   assignExistingStudentsToBatch: (batchId: string, userIds: string[]) => Promise<void>;
   removeStudentFromBatch: (studentId: string, batchId?: string) => void;
-  scheduleLecture: (batchId: string, input: { title: string; date: string; time: string; durationMins: number; videoUrl?: string; description?: string }) => Promise<Lecture>;
+  scheduleLecture: (batchId: string, input: { title: string; date: string; time: string; durationMins: number; classLink?: string; videoUrl?: string; description?: string }) => Promise<Lecture>;
+  updateLectureVideoUrl: (batchId: string, lectureId: string, videoUrl: string | null) => Promise<void>;
   uploadStudyMaterial: (batchId: string, input: { title: string; type: StudyMaterial["type"]; sizeLabel: string; url?: string; content?: string; file?: File }) => Promise<StudyMaterial>;
   createAssignment: (batchId: string, input: { title: string; dueDate: string; maxMarks: number; description: string; attachmentUrl?: string }) => Promise<Assignment>;
   markLectureHasTranscript: (lectureId: string, summary: string) => void;
+  clearLectureTranscript: (lectureId: string) => void;
   reviewSubmission: (submissionId: string, status: AssignmentSubmission["status"], marks?: number, revisionNote?: string) => void;
   reviewLogEntry: (logId: string, status: DailyLogEntry["status"], revisionNote?: string) => void;
   sendChatMessage: (batchId: string, studentId: string, senderRole: "mentor" | "admin" | "student", text: string, attachmentLabel?: string, channel?: "mentor" | "admin") => void;
@@ -935,15 +938,58 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return creds;
   };
 
-  const removeMentor = (mentorId: string) => {
-    setBatches((prev) => prev.map((b) => (b.mentorId === mentorId ? { ...b, mentorId: null, mentorName: null } : b)));
-    setMentors((prev) => prev.filter((m) => m.id !== mentorId));
+  const updateMentor = async (
+    mentorId: string,
+    patch: Partial<Pick<Mentor, "name" | "email" | "phone" | "specialization" | "status">>
+  ): Promise<Mentor> => {
     if (!USE_MOCK_DATA) {
-      v2Api.deleteMentor(mentorId).catch((err: any) => {
-        setApiError(err?.message || "Failed to remove mentor.");
-        if (authUser) void loadLiveData(authUser, persona);
-      });
+      const res = await v2Api.updateMentor(mentorId, patch);
+      const mapped = mapApiMentor(res.mentor);
+      setMentors((prev) => prev.map((m) => (m.id === mentorId ? { ...m, ...mapped } : m)));
+      if (patch.name) {
+        setBatches((prev) =>
+          prev.map((b) => (b.mentorId === mentorId ? { ...b, mentorName: mapped.name } : b))
+        );
+      }
+      if (mapped.status === "inactive") {
+        setBatches((prev) =>
+          prev.map((b) => (b.mentorId === mentorId ? { ...b, mentorId: null, mentorName: null } : b))
+        );
+      }
+      return mapped;
     }
+    let updated: Mentor | undefined;
+    setMentors((prev) =>
+      prev.map((m) => {
+        if (m.id !== mentorId) return m;
+        updated = { ...m, ...patch };
+        return updated;
+      })
+    );
+    if (patch.name) {
+      setBatches((prev) =>
+        prev.map((b) => (b.mentorId === mentorId ? { ...b, mentorName: patch.name! } : b))
+      );
+    }
+    if (patch.status === "inactive") {
+      setBatches((prev) =>
+        prev.map((b) => (b.mentorId === mentorId ? { ...b, mentorId: null, mentorName: null } : b))
+      );
+    }
+    if (!updated) throw new Error("Mentor not found.");
+    return updated;
+  };
+
+  const removeMentor = async (mentorId: string): Promise<void> => {
+    if (!USE_MOCK_DATA) {
+      await v2Api.deleteMentor(mentorId);
+    }
+    setBatches((prev) =>
+      prev.map((b) => (b.mentorId === mentorId ? { ...b, mentorId: null, mentorName: null } : b))
+    );
+    setMentors((prev) =>
+      prev.map((m) => (m.id === mentorId ? { ...m, status: "inactive" } : m))
+    );
   };
 
   const assignBatchToMentor = (batchId: string, mentorId: string) => {
@@ -1131,8 +1177,9 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const scheduleLecture = async (
     batchId: string,
-    input: { title: string; date: string; time: string; durationMins: number; videoUrl?: string; description?: string }
+    input: { title: string; date: string; time: string; durationMins: number; classLink?: string; videoUrl?: string; description?: string }
   ): Promise<Lecture> => {
+    const cleanClassLink = input.classLink?.trim() || undefined;
     if (!USE_MOCK_DATA) {
       const res = await v2Api.createLecture(batchId, {
         title: input.title.trim(),
@@ -1140,7 +1187,10 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         durationMinutes: input.durationMins,
         description: input.description?.trim() || undefined,
       });
-      const created = mapApiLecture(res.lecture, batchId);
+      const created: Lecture = {
+        ...mapApiLecture(res.lecture, batchId),
+        classLink: cleanClassLink,
+      };
       setLectures((prev) => [created, ...prev]);
       return created;
     }
@@ -1149,6 +1199,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       batchId,
       title: input.title.trim(),
       description: input.description?.trim() || undefined,
+      classLink: cleanClassLink,
       videoUrl: input.videoUrl?.trim() || undefined,
       date: input.date,
       time: input.time,
@@ -1159,6 +1210,25 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     setLectures((prev) => [created, ...prev]);
     return created;
+  };
+
+  const updateLectureVideoUrl = async (
+    batchId: string,
+    lectureId: string,
+    videoUrl: string | null
+  ): Promise<void> => {
+    const clean = videoUrl?.trim() || "";
+    if (!USE_MOCK_DATA) {
+      const res = await v2Api.updateLectureVideoUrl(batchId, lectureId, clean || null);
+      const nextUrl = res.lecture?.videoUrl ? String(res.lecture.videoUrl) : "";
+      setLectures((prev) =>
+        prev.map((l) => (l.id === lectureId ? { ...l, videoUrl: nextUrl } : l))
+      );
+      return;
+    }
+    setLectures((prev) =>
+      prev.map((l) => (l.id === lectureId ? { ...l, videoUrl: clean } : l))
+    );
   };
 
   const uploadStudyMaterial = async (
@@ -1234,7 +1304,22 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLectures((prev) =>
       prev.map((l) =>
         l.id === lectureId
-          ? { ...l, hasTranscript: true, transcriptSummary: summary.slice(0, 220) }
+          ? {
+              ...l,
+              hasTranscript: true,
+              transcriptSummary: summary.slice(0, 220),
+              transcriptFull: summary,
+            }
+          : l
+      )
+    );
+  };
+
+  const clearLectureTranscript = (lectureId: string) => {
+    setLectures((prev) =>
+      prev.map((l) =>
+        l.id === lectureId
+          ? { ...l, hasTranscript: false, transcriptSummary: undefined, transcriptFull: undefined }
           : l
       )
     );
@@ -1545,6 +1630,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         broadcasts,
         addMentor,
         generateMentorCredentials,
+        updateMentor,
         removeMentor,
         assignBatchToMentor,
         unassignBatchFromMentor,
@@ -1556,9 +1642,11 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         assignExistingStudentsToBatch,
         removeStudentFromBatch,
         scheduleLecture,
+        updateLectureVideoUrl,
         uploadStudyMaterial,
         createAssignment,
         markLectureHasTranscript,
+        clearLectureTranscript,
         reviewSubmission,
         reviewLogEntry,
         sendChatMessage,

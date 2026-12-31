@@ -8,6 +8,14 @@
       "email": "student",
       "role": "STUDENT",
       "roles": ["STUDENT"]
+    },
+    {
+      "id": "usr_1644",
+      "name": "Aarav Thakur",
+      "phone": "7876335340",
+      "email": "rajni1977thak46@gamil.com",
+      "role": "STUDENT",
+      "roles": ["STUDENT"]
     }
   ],
   "staff": [

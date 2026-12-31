@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import {
-  BarChart3,
   BookOpen,
   CalendarCheck,
   ClipboardCheck,
@@ -30,7 +29,6 @@ export const BatchInfoScreen: React.FC = () => {
     logs,
     broadcasts,
     persona,
-    isMockMode,
     updateBatchInfo,
     syncBatchRoster,
   } = useLmsStore();
@@ -61,7 +59,7 @@ export const BatchInfoScreen: React.FC = () => {
     );
   }
 
-  const isAdmin = isMockMode || persona === "admin";
+  const isAdmin = persona === "admin";
   const mentorName =
     batch.mentorName || mentors.find((m) => m.id === batch.mentorId)?.name || "Unassigned";
   const batchStudents = students.filter((s) => s.batchId === batch.id);
@@ -207,6 +205,21 @@ export const BatchInfoScreen: React.FC = () => {
         }
       />
 
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <StatCard
+          label="Avg Attendance"
+          value={batch.attendanceAvg !== null ? `${batch.attendanceAvg}%` : "—"}
+          icon={<CalendarCheck className="h-5 w-5" />}
+          accent="violet"
+        />
+        <StatCard
+          label="Curriculum Completion"
+          value={batch.completionAvg !== null ? `${batch.completionAvg}%` : "—"}
+          icon={<TrendingUp className="h-5 w-5" />}
+          accent="blue"
+        />
+      </div>
+
       <div>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Students &amp; Academics
@@ -217,28 +230,12 @@ export const BatchInfoScreen: React.FC = () => {
             title="Batch Students List"
             description={
               isAdmin
-                ? "View learners, add/remove students, open Student Profile & Masquerade."
-                : "View enrolled learners and open student profiles."
+                ? "View learners, attendance, scores, add/remove students & Masquerade."
+                : "View learners, attendance, assignment scores & logbook hours."
             }
             meta={`${enrolledCount} enrolled`}
             icon={<Users className="h-5 w-5" />}
             accent="green"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/attendance`}
-            title="Batch Attendance Details"
-            description="Attendance percentages across enrolled learners."
-            meta={batch.attendanceAvg !== null ? `${batch.attendanceAvg}% average` : "Tracking pending"}
-            icon={<CalendarCheck className="h-5 w-5" />}
-            accent="violet"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/student-performance`}
-            title="Batch Student Performance"
-            description="Attendance, assignment scores & logbook hours per student."
-            meta={batch.completionAvg !== null ? `${batch.completionAvg}% completion` : `${batchLogs.length} log entries`}
-            icon={<TrendingUp className="h-5 w-5" />}
-            accent="blue"
           />
           <EntityNavCard
             to={`/batches/${batch.id}/lectures`}
@@ -291,45 +288,31 @@ export const BatchInfoScreen: React.FC = () => {
         </div>
       </div>
 
-      <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          {isAdmin ? "Batch Controls" : "Insights"}
-        </h2>
-        <div className={`grid grid-cols-1 gap-4 ${isAdmin ? "sm:grid-cols-3" : "sm:grid-cols-1 max-w-md"}`}>
-          <EntityNavCard
-            to={`/batches/${batch.id}/performance`}
-            title="Batch Performance"
-            description="Overall cohort metrics & logged hours."
-            meta={
-              batch.attendanceAvg !== null
-                ? `${batch.attendanceAvg}% att.`
-                : `${enrolledCount} enrolled · ${batchLogs.reduce((a, l) => a + l.hours, 0)} hrs`
-            }
-            icon={<BarChart3 className="h-5 w-5" />}
-            accent="blue"
-          />
-          {isAdmin && (
-            <>
-              <EntityNavCard
-                to={`/batches/${batch.id}/transfer`}
-                title="Batch Settings"
-                description="Update cohort schedule or lifecycle status."
-                meta="Schedule & status"
-                icon={<Settings className="h-5 w-5" />}
-                accent="orange"
-              />
-              <EntityNavCard
-                to={`/batches/${batch.id}/remove`}
-                title="Remove Batch"
-                description="Permanently remove this cohort."
-                meta="Destructive action"
-                icon={<Trash2 className="h-5 w-5" />}
-                accent="orange"
-              />
-            </>
-          )}
+      {isAdmin && (
+        <div>
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Batch Controls
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <EntityNavCard
+              to={`/batches/${batch.id}/transfer`}
+              title="Batch Settings"
+              description="Update cohort schedule or lifecycle status."
+              meta="Schedule & status"
+              icon={<Settings className="h-5 w-5" />}
+              accent="orange"
+            />
+            <EntityNavCard
+              to={`/batches/${batch.id}/remove`}
+              title="Remove Batch"
+              description="Permanently remove this cohort."
+              meta="Destructive action"
+              icon={<Trash2 className="h-5 w-5" />}
+              accent="orange"
+            />
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };

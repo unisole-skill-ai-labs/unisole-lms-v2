@@ -377,7 +377,7 @@ export const AppShell: React.FC = () => {
                     )}
                   </div>
 
-                  {!isMockMode && authUser && (
+                  {authUser && (
                     <div className="border-t border-slate-100 pt-1">
                       <button
                         type="button"

@@ -8,10 +8,10 @@ import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 
 export const BatchStudentsListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, persona, isMockMode, syncBatchRoster } = useLmsStore();
+  const { batches, students, persona, syncBatchRoster } = useLmsStore();
   const [query, setQuery] = useState("");
   const batch = batches.find((b) => b.id === batchId);
-  const isAdmin = isMockMode || persona === "admin";
+  const isAdmin = persona === "admin";
 
   useEffect(() => {
     if (!USE_MOCK_DATA && batchId) {
@@ -97,7 +97,16 @@ export const BatchStudentsListScreen: React.FC = () => {
                   <p className="truncate text-xs text-slate-500">{stu.collegeName}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <StatusBadge
+                  label={stu.attendanceRate !== null ? `Att ${stu.attendanceRate}%` : "Att —"}
+                  tone="violet"
+                />
+                <StatusBadge
+                  label={stu.assignmentScoreAvg !== null ? `Score ${stu.assignmentScoreAvg}%` : "Score —"}
+                  tone="info"
+                />
+                <StatusBadge label={`${stu.logbookHours}h Logbook`} tone="success" />
                 <StatusBadge
                   label={stu.telegramVerified ? "TG Linked" : "TG Pending"}
                   tone={stu.telegramVerified ? "success" : "warning"}
@@ -752,7 +761,7 @@ export const RemoveStudentFromBatchScreen: React.FC = () => {
 
 export const StudentProfileScreen: React.FC = () => {
   const { batchId, studentId } = useParams<{ batchId: string; studentId: string }>();
-  const { batches, students, startMasquerade, persona, isMockMode } = useLmsStore();
+  const { batches, students, startMasquerade, persona } = useLmsStore();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -762,14 +771,18 @@ export const StudentProfileScreen: React.FC = () => {
     return <BackLink to={`/batches/${batchId || ""}/students`} label="Back to Batch Students" />;
   }
 
+  const navState = (location.state as { backTo?: string; backLabel?: string } | null) || null;
+  const backTo = navState?.backTo || `/batches/${batch.id}/students`;
+  const backLabel = navState?.backLabel || `Back to ${batch.name} Students`;
+
   return (
     <div className="space-y-6">
-      <BackLink to={`/batches/${batch.id}/students`} label={`Back to ${batch.name} Students`} />
+      <BackLink to={backTo} label={backLabel} />
       <PageHeader
         title={student.name}
         subtitle={`${student.rollNumber} · ${student.collegeName}`}
         actions={
-          isMockMode || persona === "admin" ? (
+          persona === "admin" ? (
             <button
               type="button"
               onClick={() => {
@@ -811,9 +824,11 @@ export const StudentProfileScreen: React.FC = () => {
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
         <h3 className="text-sm font-semibold text-slate-900">Contact &amp; Verification</h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm text-slate-600">
-          <p>
-            <span className="font-medium text-slate-900">Phone:</span> {student.phone || "—"}
-          </p>
+          {persona === "admin" && (
+            <p>
+              <span className="font-medium text-slate-900">Phone:</span> {student.phone || "—"}
+            </p>
+          )}
           <p>
             <span className="font-medium text-slate-900">Email:</span> {student.email || "—"}
           </p>
