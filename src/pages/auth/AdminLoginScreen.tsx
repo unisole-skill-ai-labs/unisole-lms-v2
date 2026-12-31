@@ -4,7 +4,8 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  LayoutGrid,
+  Eye,
+  EyeOff,
   Loader2,
   Lock,
   ShieldCheck,
@@ -21,6 +22,7 @@ interface AdminLoginScreenProps {
 export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess }) => {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -64,10 +66,14 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
         {/* Top Utility Bar */}
         <div className="flex items-center justify-between">
           <div className="flex lg:hidden items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white shadow-sm">
-              <LayoutGrid className="w-4 h-4" />
-            </div>
-            <span className="font-bold text-sm tracking-tight text-slate-950">Unisole Studio</span>
+            <img
+              src="https://res.cloudinary.com/hehmsemf/image/upload/f_auto,q_auto,w_64/v1785299421/Unisole_logo_new_mhqbma.png"
+              alt="Unisole"
+              className="h-7 w-7 rounded-lg object-contain"
+            />
+            <span className="font-bold text-sm tracking-tight text-slate-950">
+              Unisole <span className="text-indigo-600">Studio</span>
+            </span>
           </div>
           <Link
             to="/login"
@@ -79,7 +85,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
         </div>
 
         {/* Centered Staff Auth Card */}
-        <div className="my-auto py-8 w-full max-w-[380px] mx-auto space-y-6">
+        <main className="my-auto py-8 w-full max-w-[380px] mx-auto space-y-6">
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -95,42 +101,77 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
 
           <form onSubmit={handleLogin} className="space-y-4">
             {error && (
-              <div className="p-3 rounded-xl bg-red-50 text-red-600 text-xs font-medium border border-red-200 flex items-center gap-2">
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-red-50 text-red-700 text-xs font-medium border border-red-200 flex items-center gap-2"
+              >
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-700">
+              <label
+                htmlFor="staff-login-username"
+                className="block text-xs font-medium text-slate-700"
+              >
                 Username or Phone Number
               </label>
               <div className="relative">
                 <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="staff-login-username"
+                  name="username"
                   type="text"
+                  autoComplete="username"
+                  aria-invalid={Boolean(error)}
                   required
                   autoFocus
                   placeholder="Enter your username or phone"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
+                  className={`w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-sm rounded-xl border bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                    error
+                      ? "border-red-300 focus:ring-red-500/20 focus:border-red-500"
+                      : "border-slate-200 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  }`}
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-slate-700">Password</label>
+              <label
+                htmlFor="staff-login-password"
+                className="block text-xs font-medium text-slate-700"
+              >
+                Password
+              </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type="password"
+                  id="staff-login-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(error)}
                   required
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-colors"
+                  className={`w-full pl-10 pr-11 py-2.5 min-h-[44px] text-sm rounded-xl border bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-colors ${
+                    error
+                      ? "border-red-300 focus:ring-red-500/20 focus:border-red-500"
+                      : "border-slate-200 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  }`}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-700"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 
@@ -146,18 +187,18 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
                 </>
               ) : (
                 <>
-                  <span>Enter Course Studio</span>
+                  <span>Sign in to Studio</span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
           </form>
-        </div>
+        </main>
 
         {/* Bottom Footnote */}
         <div className="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-200/70 pt-4">
           <span>Unisole Skill AI Labs</span>
-          <span className="font-mono text-[10px]">SSO &amp; RBAC Protected</span>
+          <span className="font-mono text-[10px]">RBAC Protected</span>
         </div>
       </div>
     </div>

@@ -13,7 +13,12 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess }) => {
   const location = useLocation();
   const redirectParam = new URLSearchParams(location.search).get("redirect");
 
-  if (redirectParam && (redirectParam.startsWith("/admin") || redirectParam.startsWith("/mentors"))) {
+  if (
+    redirectParam &&
+    (redirectParam.startsWith("/admin") ||
+      redirectParam.startsWith("/mentors") ||
+      redirectParam.startsWith("/batches"))
+  ) {
     return (
       <Navigate to={`/admin/login?redirect=${encodeURIComponent(redirectParam)}`} replace />
     );
@@ -50,11 +55,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onSuccess }) => {
         </div>
 
         {/* Centered OTP / Password Form */}
-        <div className="my-auto py-8 flex flex-col items-center justify-center w-full">
+        <main className="my-auto py-8 flex flex-col items-center justify-center w-full">
           <div className="w-full max-w-[420px]">
             <MobileOtpForm onSuccess={onSuccess} />
           </div>
-        </div>
+        </main>
 
         {/* Bottom Switcher */}
         <div className="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-200/70 pt-4">

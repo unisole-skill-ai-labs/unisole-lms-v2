@@ -7,9 +7,10 @@ export interface Mentor {
   phone: string;
   specialization: string;
   status: "active" | "inactive";
-  studentRating: number;
-  aiRating: number;
-  attendanceRate: number;
+  studentRating: number | null;
+  ratingCount?: number;
+  aiRating: number | null;
+  attendanceRate: number | null;
   joinedAt: string;
 }
 
@@ -17,14 +18,20 @@ export interface Batch {
   id: string;
   name: string;
   code: string;
+  pathwayId?: string | null;
   mentorId: string | null;
+  mentorName?: string | null;
+  supervisorId?: string | null;
+  supervisorName?: string | null;
+  collegeName?: string | null;
   pathway: string;
   schedule: string;
   startDate: string;
   capacity?: number;
   status: "active" | "upcoming" | "completed";
-  attendanceAvg: number;
-  completionAvg: number;
+  attendanceAvg: number | null;
+  completionAvg: number | null;
+  studentCount?: number;
 }
 
 export interface Student {
@@ -35,8 +42,8 @@ export interface Student {
   rollNumber: string;
   collegeName: string;
   batchId: string;
-  attendanceRate: number;
-  assignmentScoreAvg: number;
+  attendanceRate: number | null;
+  assignmentScoreAvg: number | null;
   logbookHours: number;
   telegramVerified: boolean;
   telegramHandle?: string;
@@ -46,6 +53,8 @@ export interface Lecture {
   id: string;
   batchId: string;
   title: string;
+  description?: string;
+  videoUrl?: string;
   date: string;
   time: string;
   durationMins: number;
@@ -53,14 +62,23 @@ export interface Lecture {
   hasTranscript: boolean;
   transcriptSummary?: string;
   transcriptFull?: string;
-  attendanceCount: number;
+  attendanceCount: number | null;
+}
+
+export interface StudyMaterialResource {
+  title: string;
+  url: string;
+  type?: string;
 }
 
 export interface StudyMaterial {
   id: string;
   batchId: string;
   title: string;
-  type: "PDF" | "Slides" | "Code" | "Video";
+  description?: string;
+  content?: string;
+  resources?: StudyMaterialResource[];
+  type: "PDF" | "Slides" | "Code" | "Video" | "Document";
   uploadedBy: string;
   uploadedAt: string;
   sizeLabel: string;
@@ -74,14 +92,18 @@ export interface Assignment {
   maxMarks: number;
   description: string;
   status: "published" | "draft";
+  submissionCount?: number;
 }
 
 export interface AssignmentSubmission {
   id: string;
   assignmentId: string;
   studentId: string;
+  studentName?: string;
+  rollNumber?: string;
   submittedAt: string;
   artifactUrl: string;
+  text?: string;
   status: "pending" | "approved" | "revision_requested";
   marks?: number;
   revisionNote?: string;
@@ -90,11 +112,16 @@ export interface AssignmentSubmission {
 export interface DailyLogEntry {
   id: string;
   studentId: string;
+  studentName?: string;
   batchId: string;
+  pathwayId?: string;
+  weekNumber?: number;
+  title?: string;
   date: string;
   mode: "Theory" | "Practical" | "Field";
   hours: number;
   summary: string;
+  proofUrl?: string;
   status: "pending" | "approved" | "revision_requested";
   revisionNote?: string;
 }
@@ -103,16 +130,19 @@ export interface ChatMessage {
   id: string;
   batchId: string;
   studentId: string;
-  senderRole: "mentor" | "student";
+  senderRole: "mentor" | "admin" | "student";
+  channel?: "mentor" | "admin";
   senderName: string;
   text: string;
   attachmentLabel?: string;
   sentAt: string;
+  sentAtIso?: string;
 }
 
 export interface Broadcast {
   id: string;
   batchId: string;
+  isGlobal?: boolean;
   title: string;
   message: string;
   channel: "In-App + Telegram" | "In-App Only";
@@ -120,4 +150,3 @@ export interface Broadcast {
   sentBy: string;
   deliveredCount: number;
 }
-

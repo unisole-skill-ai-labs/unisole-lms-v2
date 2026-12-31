@@ -72,7 +72,7 @@ flowchart LR
 - Add Batch Screen *(supports configurable capacity 1–200, default 45)*
 - Remove Batch Screen
 - Transfer Batch Screen *(updates batch name, schedule, cohort status & capacity 1–200)*
-- Add Student to Batch Screen *(inline Batch Capacity editor 1–200 in header, Field/Topic filter across all branch pathways, paid-only candidates)*
+- Add Student to Batch Screen *(inline Batch Capacity editor 1–200 in header, Field/Topic filter across all branch pathways, paid-only candidates, plus live manual single-student creation with E.164 `PhoneInput`)*
 - Remove Student from Batch Screen
 - Batch Students List Screen
 - Student Profile Screen *(contains `masquarde leraner` action → `Student Dashboard Screen`)*
@@ -80,13 +80,13 @@ flowchart LR
 - Batch Student Performance Screen
 - Batch Lectures List Screen
 - Lecture Details Screen
-- Schedule New Lecture Screen
+- Schedule New Lecture Screen *(live creation enabled)*
 - Batch Class Transcripts Screen
-- Full Transcript Viewer Screen
-- Study Material List Screen
-- Upload Study Material Screen
+- Full Transcript Viewer Screen *(versioned metadata, segment timestamps, local `.txt/.md/.vtt/.srt` upload & inline editor)*
+- Study Material List Screen *(capitalized `All` filter, expandable cards, authorized file open/download)*
+- Upload Study Material Screen *(live creation with local file upload up to 25 MB, URL, or notes)*
 - Assignments List Screen
-- Create New Assignment Screen
+- Create New Assignment Screen *(live creation enabled)*
 - Assignment Details Screen
 - Assignment Submissions List Screen
 - Student Assignment Review Screen
@@ -96,9 +96,9 @@ flowchart LR
 - Daily Logs List Screen
 - Daily Log Entry Review Screen
 - Log Entry Revision Note Screen
-- Inbox Screen
+- Inbox Screen *(2-channel visibility: Admin sees Mentor Doubts + Admin Support; Mentor sees only Mentor Doubts)*
 - Students List Screen
-- Student Message Screen
+- Student Message Screen *(channel filter + reply-channel selector for Admin; locked to Mentor channel for Mentor)*
 - Broadcasts Screen
 - Broadcast List Screen
 - Create New Broadcast Screen

@@ -54,8 +54,8 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" 
           </div>
           <div className="flex items-center gap-2">
             <span className="text-base font-bold tracking-tight text-white">Unisole</span>
-            <span className="rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-300 ring-1 ring-indigo-400/30">
-              {isAdmin ? "Studio" : "LMS v2"}
+            <span className="rounded-md bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-indigo-300 ring-1 ring-indigo-400/30">
+              {isAdmin ? "STUDIO" : "LMS v2"}
             </span>
           </div>
         </div>
@@ -77,7 +77,7 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" 
                 : "Industry-aligned AI & Engineering pathways"}
             </span>
           </div>
-          <h1 className="text-4xl xl:text-[44px] font-bold tracking-[-0.03em] leading-[1.08] text-white">
+          <h2 className="text-4xl xl:text-[44px] font-bold tracking-[-0.03em] leading-[1.08] text-white">
             {isAdmin ? (
               <>
                 Run cohorts with
@@ -95,7 +95,7 @@ export const AuthShowcase: React.FC<AuthShowcaseProps> = ({ variant = "student" 
                 </span>
               </>
             )}
-          </h1>
+          </h2>
           <p className="text-sm leading-relaxed text-zinc-400 max-w-md">
             {isAdmin
               ? "Manage batches, review student logbooks and submissions, monitor live attendance, and coordinate mentors from one calm workspace."
