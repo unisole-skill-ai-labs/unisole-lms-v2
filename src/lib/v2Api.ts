@@ -280,7 +280,7 @@ export const v2Api = {
   getBatchStudents: (batchId: string) =>
     request<{ students: any[] }>(`/api/v2/batches/${batchId}/students`),
   listInternshipTopics: () =>
-    request<{ topics: string[] }>(`/api/v2/batches/topics`),
+    request<{ topics: string[]; colleges?: string[] }>(`/api/v2/batches/topics`),
   listUnassignedStudents: (
     batchId: string,
     filters?: { college?: string; program?: string; field?: string; search?: string }
