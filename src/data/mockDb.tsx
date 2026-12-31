@@ -2,8 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import {
   ADMIN_BACKUP_TOKEN_KEY,
   API_BASE,
+  PORTAL_MODE_KEY,
   USE_MOCK_DATA,
   getStoredToken,
+  setStoredRefreshToken,
   setStoredToken,
   v2Api,
   type AuthUser,
@@ -14,7 +16,7 @@ import {
   mapApiMentor,
   mapApiMessage,
   mapApiStudent,
-  roleToPersona,
+  resolveUserPersona,
 } from "@/lib/v2Mappers";
 import type {
   Assignment,
@@ -301,7 +303,12 @@ interface LmsStoreContextValue {
   dataLoading: boolean;
   apiError: string | null;
   clearApiError: () => void;
-  handleLoginSuccess: (user: AuthUser, token: string) => void;
+  handleLoginSuccess: (
+    user: AuthUser,
+    token: string,
+    refreshToken?: string,
+    loginPortal?: "student" | "staff"
+  ) => void;
   logout: () => void;
   refreshLiveData: () => Promise<void>;
   mentors: Mentor[];
@@ -363,11 +370,11 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const clearApiError = useCallback(() => setApiError(null), []);
 
-  const loadLiveData = useCallback(async (user: AuthUser) => {
+  const loadLiveData = useCallback(async (user: AuthUser, effectiveRole?: PersonaRole) => {
     if (USE_MOCK_DATA) return;
     setDataLoading(true);
     setApiError(null);
-    const role = roleToPersona(user.role);
+    const role = effectiveRole || resolveUserPersona(user);
     try {
       if (role === "student" || user.isImpersonation) {
         const dash = await v2Api.getStudentDashboard().catch(() => null);
@@ -377,21 +384,23 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         ]);
         const studentRecord: Student = {
           id: user.id,
-          name: user.name || "Student",
-          phone: user.phone || "",
-          email: user.email || "",
+          name: dash?.student?.name || user.name || "Student",
+          phone: dash?.student?.phone || user.phone || "",
+          email: dash?.student?.email || user.email || "",
           rollNumber: dash?.student?.rollNumber || "—",
           collegeName: dash?.student?.collegeName || "Unisole Partner College",
-          batchId: dash?.batch?.id || dash?.student?.batchId || "bat_live",
+          batchId: dash?.batch?.id || dash?.student?.batchId || "",
           attendanceRate: Number(dash?.attendanceRate ?? dash?.metrics?.attendanceRate ?? 0),
           assignmentScoreAvg: Number(dash?.assignmentScoreAvg ?? 0),
-          logbookHours: Number(dash?.logbookHours ?? 0),
+          logbookHours: Number(dash?.stats?.logbookHours ?? dash?.logbookHours ?? 0),
           telegramVerified: Boolean(dash?.telegramVerified ?? false),
         };
         setStudents([studentRecord]);
         setActiveStudentId(studentRecord.id);
         if (dash?.batch) {
           setBatches([mapApiBatch(dash.batch)]);
+        } else {
+          setBatches([]);
         }
         const chatList = Array.isArray(chatRes?.messages) ? chatRes.messages : [];
         setMessages(chatList.map((m: any) => mapApiMessage(m, studentRecord.batchId, studentRecord.id)));
@@ -403,14 +412,24 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setBroadcasts(annList.map((b: any) => mapApiBroadcast(b, studentRecord.batchId)));
       } else {
         const [mentorsRes, batchesRes] = await Promise.all([
-          v2Api.listMentors(),
+          role === "admin"
+            ? v2Api.listMentors()
+            : v2Api.listMentors().catch(() => ({ mentors: [] })),
           v2Api.listBatches(),
         ]);
         const mappedMentors = (mentorsRes.mentors || []).map(mapApiMentor);
-        const mappedBatches = (batchesRes.batches || []).map(mapApiBatch);
+        const allMappedBatches = (batchesRes.batches || []).map(mapApiBatch);
+        const mappedBatches =
+          role === "mentor"
+            ? allMappedBatches.filter((b) => !b.mentorId || b.mentorId === user.id)
+            : allMappedBatches;
         setMentors(mappedMentors);
         setBatches(mappedBatches);
-        if (mappedMentors[0]) setActiveMentorId(role === "mentor" ? user.id : mappedMentors[0].id);
+        if (role === "mentor") {
+          setActiveMentorId(user.id);
+        } else if (mappedMentors[0]) {
+          setActiveMentorId(mappedMentors[0].id);
+        }
 
         // Fetch rosters for up to 10 active batches in parallel
         const targetBatches = mappedBatches.slice(0, 10);
@@ -447,16 +466,24 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       .me()
       .then((user) => {
         if (cancelled) return;
+        const savedPortal =
+          typeof window !== "undefined" ? localStorage.getItem(PORTAL_MODE_KEY) : null;
+        const nextPersona: PersonaRole =
+          user.isImpersonation || savedPortal === "student"
+            ? "student"
+            : resolveUserPersona(user);
         setAuthUser(user);
-        setPersona(user.isImpersonation ? "student" : roleToPersona(user.role));
+        setPersona(nextPersona);
         if (user.isImpersonation) {
           setMasqueradeStudentId(user.id);
         }
-        return loadLiveData(user);
+        return loadLiveData(user, nextPersona);
       })
       .catch(() => {
         if (cancelled) return;
         setStoredToken(null);
+        setStoredRefreshToken(null);
+        if (typeof window !== "undefined") localStorage.removeItem(PORTAL_MODE_KEY);
         setAuthUser(null);
       })
       .finally(() => {
@@ -467,18 +494,42 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   }, [loadLiveData]);
 
-  const handleLoginSuccess = (user: AuthUser, token: string) => {
+  const handleLoginSuccess = (
+    user: AuthUser,
+    token: string,
+    refreshToken?: string,
+    loginPortal: "student" | "staff" = "student"
+  ) => {
     setStoredToken(token);
+    if (user.isImpersonation) {
+      setStoredRefreshToken(null);
+    } else if (refreshToken) {
+      setStoredRefreshToken(refreshToken);
+    }
+    const nextPersona: PersonaRole =
+      user.isImpersonation || loginPortal === "student"
+        ? "student"
+        : resolveUserPersona(user);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(PORTAL_MODE_KEY, loginPortal === "student" ? "student" : "staff");
+    }
     setAuthUser(user);
-    setPersona(roleToPersona(user.role));
+    setPersona(nextPersona);
+    if (user.isImpersonation) {
+      setMasqueradeStudentId(user.id);
+    } else {
+      setMasqueradeStudentId(null);
+    }
     setApiError(null);
-    void loadLiveData(user);
+    void loadLiveData(user, nextPersona);
   };
 
   const logout = () => {
     setStoredToken(null);
+    setStoredRefreshToken(null);
     if (typeof window !== "undefined") {
       localStorage.removeItem(ADMIN_BACKUP_TOKEN_KEY);
+      localStorage.removeItem(PORTAL_MODE_KEY);
     }
     setAuthUser(null);
     setMasqueradeStudentId(null);
@@ -492,7 +543,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const refreshLiveData = async () => {
     if (authUser) {
-      await loadLiveData(authUser);
+      await loadLiveData(authUser, persona);
     }
   };
 

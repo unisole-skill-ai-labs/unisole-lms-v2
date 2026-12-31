@@ -5,7 +5,9 @@ export const USE_MOCK_DATA =
   String((import.meta as any).env?.VITE_USE_MOCK ?? "true").toLowerCase() !== "false";
 
 export const TOKEN_STORAGE_KEY = "unisole_token";
+export const REFRESH_TOKEN_STORAGE_KEY = "unisole_refresh_token";
 export const ADMIN_BACKUP_TOKEN_KEY = "unisole_admin_backup_token";
+export const PORTAL_MODE_KEY = "unisole_portal_mode";
 
 export interface AuthUser {
   id: string;
@@ -13,8 +15,43 @@ export interface AuthUser {
   email?: string | null;
   phone?: string | null;
   role: string;
+  roles?: string[];
+  metadata?: { roles?: string[]; [key: string]: any };
   isImpersonation?: boolean;
   act?: { sub?: string; role?: string } | null;
+}
+
+export interface AuthResponse {
+  token?: string;
+  accessToken?: string;
+  refreshToken?: string;
+  user: AuthUser;
+  mustChangePassword?: boolean;
+}
+
+export interface AuthMethodsResponse {
+  passwordLoginEnabled?: boolean;
+  otpEnabled?: boolean;
+  [key: string]: any;
+}
+
+export interface CheckUserResponse {
+  exists: boolean;
+  user?: Partial<AuthUser> | null;
+}
+
+export function getStoredRefreshToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(REFRESH_TOKEN_STORAGE_KEY);
+}
+
+export function setStoredRefreshToken(token: string | null) {
+  if (typeof window === "undefined") return;
+  if (token) {
+    localStorage.setItem(REFRESH_TOKEN_STORAGE_KEY, token);
+  } else {
+    localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+  }
 }
 
 export function getStoredToken(): string | null {
@@ -62,22 +99,66 @@ export const v2Api = {
   health: () => request<{ status: string; apiVersion: string }>("/api/v2/health"),
 
   // Auth
+  getAuthMethods: () => request<AuthMethodsResponse>("/api/auth/methods"),
+  checkUser: (body: { phone: string }) =>
+    request<CheckUserResponse>("/api/auth/check-user", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  login: (body: {
+    phone: string;
+    name?: string;
+    collegeName?: string;
+    collegeId?: string;
+    branch?: string;
+  }) =>
+    request<AuthResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   adminLogin: (body: { username: string; password: string }) =>
-    request<{ token: string; accessToken?: string; refreshToken?: string; user: AuthUser }>(
-      "/api/auth/admin-login",
-      { method: "POST", body: JSON.stringify(body) }
-    ),
+    request<AuthResponse>("/api/auth/admin-login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  passwordLogin: (body: { phone: string; password: string }) =>
+    request<AuthResponse>("/api/auth/password-login", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  changePassword: (body: { currentPassword?: string; newPassword: string }, token?: string) =>
+    request<AuthResponse>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    }),
   sendOtp: (body: { phone: string; channel?: string }) =>
     request<{ success: boolean; message?: string }>("/api/auth/send-otp", {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  verifyOtp: (body: { phone: string; otp: string }) =>
-    request<{ token: string; accessToken?: string; refreshToken?: string; user: AuthUser }>(
-      "/api/auth/verify-otp",
-      { method: "POST", body: JSON.stringify(body) }
-    ),
+  verifyOtp: (body: {
+    phone: string;
+    otp: string;
+    name?: string;
+    collegeName?: string;
+    collegeId?: string;
+    branch?: string;
+  }) =>
+    request<AuthResponse>("/api/auth/verify-otp", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   me: () => request<AuthUser>("/api/auth/me"),
+
+  // Public dropdown options
+  getColleges: () => request<any[]>("/api/public/colleges"),
+  getBranches: (collegeId?: string) =>
+    request<any[]>(
+      collegeId
+        ? `/api/public/branches?collegeId=${encodeURIComponent(collegeId)}`
+        : "/api/public/branches"
+    ),
 
   // Masquerade / Impersonation (backend expects { userId })
   impersonateStudent: (userId: string) =>

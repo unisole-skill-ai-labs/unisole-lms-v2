@@ -5,7 +5,7 @@ import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
 
 export const BatchesScreen: React.FC = () => {
-  const { batches, mentors, students } = useLmsStore();
+  const { batches, mentors, students, persona } = useLmsStore();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "upcoming" | "completed">("all");
 
@@ -24,18 +24,24 @@ export const BatchesScreen: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <BackLink to="/" label="Back to Admin Dashboard" />
+      {persona === "admin" && <BackLink to="/" label="Back to Admin Dashboard" />}
       <PageHeader
-        title="Batches"
-        subtitle="Manage cohorts, schedules, and jump into batch operations."
+        title={persona === "mentor" ? "My Batches" : "Batches"}
+        subtitle={
+          persona === "mentor"
+            ? "View your assigned cohorts, lectures, assignments, and logbooks."
+            : "Manage cohorts, schedules, and jump into batch operations."
+        }
         actions={
-          <Link
-            to="/batches/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
-          >
-            <Plus className="h-4 w-4" />
-            Add Batch
-          </Link>
+          persona === "admin" ? (
+            <Link
+              to="/batches/new"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" />
+              Add Batch
+            </Link>
+          ) : undefined
         }
       />
 
