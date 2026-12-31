@@ -376,6 +376,20 @@ export const v2Api = {
     request<{ credentials: any; mentor: any }>(`/api/v2/mentors/${mentorId}/credentials`, {
       method: "POST",
     }),
+  updateMentor: (
+    mentorId: string,
+    body: {
+      name?: string;
+      email?: string;
+      phone?: string;
+      specialization?: string;
+      status?: "active" | "inactive";
+    }
+  ) =>
+    request<{ mentor: any }>(`/api/v2/mentors/${mentorId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
   deleteMentor: (mentorId: string) =>
     request<{ success: boolean }>(`/api/v2/mentors/${mentorId}`, { method: "DELETE" }),
   assignBatchToMentor: (mentorId: string, batchId: string) =>
@@ -455,11 +469,45 @@ export const v2Api = {
     request<{ lectures: any[] }>(`/api/v2/batches/${batchId}/lectures`),
   createLecture: (
     batchId: string,
-    body: { title: string; videoUrl?: string; durationMinutes?: number; description?: string; status?: string }
+    body: {
+      title: string;
+      classLink?: string;
+      videoUrl?: string;
+      durationMinutes?: number;
+      date?: string;
+      scheduledAt?: string;
+      description?: string;
+      status?: string;
+    }
   ) =>
     request<{ lecture: any }>(`/api/v2/batches/${batchId}/lectures`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  updateLecture: (
+    batchId: string,
+    lectureId: string,
+    body: {
+      title?: string;
+      description?: string | null;
+      classLink?: string | null;
+      videoUrl?: string | null;
+      durationMinutes?: number;
+      scheduledAt?: string | null;
+    }
+  ) =>
+    request<{ lecture: any }>(`/api/v2/batches/${batchId}/lectures/${lectureId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  updateLectureVideoUrl: (batchId: string, lectureId: string, videoUrl: string | null) =>
+    request<{ lecture: any }>(`/api/v2/batches/${batchId}/lectures/${lectureId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ videoUrl }),
+    }),
+  deleteLecture: (batchId: string, lectureId: string) =>
+    request<{ success: boolean }>(`/api/v2/batches/${batchId}/lectures/${lectureId}`, {
+      method: "DELETE",
     }),
   getLectureTranscript: (batchId: string, lectureId: string) =>
     request<{ transcript: any }>(`/api/v2/batches/${batchId}/lectures/${lectureId}/transcript`),
@@ -471,6 +519,11 @@ export const v2Api = {
     request<{ transcript: any }>(
       `/api/v2/batches/${batchId}/lectures/${lectureId}/transcript`,
       { method: "POST", body: JSON.stringify(body) }
+    ),
+  deleteTranscript: (batchId: string, lectureId: string) =>
+    request<{ success: boolean }>(
+      `/api/v2/batches/${batchId}/lectures/${lectureId}/transcript`,
+      { method: "DELETE" }
     ),
   uploadTranscriptFile: async (
     batchId: string,
@@ -547,6 +600,10 @@ export const v2Api = {
     }
     setTimeout(() => URL.revokeObjectURL(objUrl), 60_000);
   },
+  deleteMaterial: (batchId: string, materialId: string) =>
+    request<{ success: boolean }>(`/api/v2/batches/${batchId}/materials/${materialId}`, {
+      method: "DELETE",
+    }),
   getBatchAssignments: (batchId: string) =>
     request<{ assignments: any[] }>(`/api/v2/batches/${batchId}/assignments`),
   createAssignment: (
@@ -572,7 +629,7 @@ export const v2Api = {
   reviewSubmission: (
     batchId: string,
     submissionId: string,
-    body: { reviewStatus: string; adminComment?: string }
+    body: { reviewStatus: string; adminComment?: string; marks?: number | null }
   ) =>
     request<{ submission: any }>(
       `/api/v2/batches/${batchId}/submissions/${submissionId}/review`,
@@ -608,6 +665,14 @@ export const v2Api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  markBatchThreadRead: (batchId: string, studentId: string, channel?: "MENTOR" | "ADMIN") =>
+    request<{ success: boolean; updatedCount: number }>(
+      `/api/v2/batches/${batchId}/inbox/students/${studentId}/read`,
+      {
+        method: "POST",
+        body: JSON.stringify(channel ? { channel } : {}),
+      }
+    ),
   getBatchBroadcasts: (batchId: string) =>
     request<{ broadcasts: any[] }>(`/api/v2/batches/${batchId}/broadcasts`),
   createBatchBroadcast: (batchId: string, body: Record<string, any>) =>
@@ -645,8 +710,17 @@ export const v2Api = {
     channel?: "MENTOR" | "ADMIN";
   }) =>
     request<any>("/api/v2/student/chat", { method: "POST", body: JSON.stringify(body) }),
+  markStudentChatRead: (batchId?: string) =>
+    request<{ success: boolean; updatedCount: number }>("/api/v2/student/chat/read", {
+      method: "POST",
+      body: JSON.stringify(batchId ? { batchId } : {}),
+    }),
   getStudentAnnouncements: () =>
     request<{ announcements: any[] }>("/api/v2/student/announcements"),
+  markStudentAnnouncementRead: (noticeId: string) =>
+    request<{ success: boolean }>(`/api/v2/student/announcements/${noticeId}/read`, {
+      method: "POST",
+    }),
 
   // Telegram Bot module
   getTelegramMe: () =>

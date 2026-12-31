@@ -47,6 +47,9 @@ export interface Batch {
   attendanceAvg: number | null;
   completionAvg: number | null;
   studentCount?: number;
+  pendingLogs?: number;
+  pendingSubmissions?: number;
+  unreadMessages?: number;
 }
 
 export interface Student {
@@ -72,6 +75,7 @@ export interface Lecture {
   batchId: string;
   title: string;
   description?: string;
+  classLink?: string;
   videoUrl?: string;
   date: string;
   time: string;

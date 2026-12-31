@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, ExternalLink, FileText, Upload } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
+import { ResourcePreviewer } from "@/components/lms/ResourcePreviewer";
 import { useLmsStore } from "@/data/mockDb";
 import { v2Api } from "@/lib/v2Api";
 import type { StudyMaterial } from "@/types/lms";
@@ -14,7 +15,7 @@ function inferFormatFromFileName(name: string): StudyMaterial["type"] {
   if (["py", "js", "ts", "jsx", "tsx", "java", "c", "cpp", "sql", "html", "css", "json", "zip"].includes(ext)) {
     return "Code";
   }
-  return "Document";
+  return "PDF";
 }
 
 function formatBytes(bytes: number): string {
@@ -29,12 +30,25 @@ export const StudyMaterialListScreen: React.FC = () => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const batch = batches.find((b) => b.id === batchId);
 
+  const allBatchMaterials = useMemo(
+    () => materials.filter((m) => m.batchId === batchId),
+    [materials, batchId]
+  );
+
+  const typeCounts = useMemo(() => {
+    const map: Record<string, number> = { all: allBatchMaterials.length, PDF: 0, Slides: 0, Code: 0, Video: 0 };
+    for (const m of allBatchMaterials) {
+      if (m.type in map) map[m.type] += 1;
+    }
+    return map;
+  }, [allBatchMaterials]);
+
   const list = useMemo(
     () =>
-      materials.filter(
-        (m) => m.batchId === batchId && (typeFilter === "all" || m.type === typeFilter)
+      allBatchMaterials.filter(
+        (m) => typeFilter === "all" || m.type === typeFilter
       ),
-    [materials, batchId, typeFilter]
+    [allBatchMaterials, typeFilter]
   );
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
@@ -56,26 +70,40 @@ export const StudyMaterialListScreen: React.FC = () => {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-1.5">
-        {(["all", "PDF", "Slides", "Code", "Video", "Document"] as const).map((tp) => (
-          <button
-            key={tp}
-            type="button"
-            onClick={() => setTypeFilter(tp)}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${
-              typeFilter === tp
-                ? "border-slate-900 bg-slate-900 text-white"
-                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-            }`}
-          >
-            {tp === "all" ? "All" : tp}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center gap-2">
+        {(["all", "PDF", "Slides", "Code", "Video"] as const).map((tp) => {
+          const active = typeFilter === tp;
+          return (
+            <button
+              key={tp}
+              type="button"
+              onClick={() => setTypeFilter(tp)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] ${
+                active
+                  ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+              }`}
+            >
+              {tp === "all" ? "All" : tp}
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                  active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {typeCounts[tp] ?? 0}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {list.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">No study material uploaded yet.</div>
+          <div className="p-10 text-center space-y-2">
+            <FileText className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="text-sm font-medium text-slate-700">No study material uploaded yet</p>
+            <p className="text-xs text-slate-500">Upload PDFs, slides, code, or video links for this cohort.</p>
+          </div>
         ) : (
           list.map((mat) => {
             const firstUrl = mat.resources?.[0]?.url;
@@ -146,31 +174,14 @@ export const StudyMaterialListScreen: React.FC = () => {
                       </p>
                     )}
                     {mat.resources && mat.resources.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {mat.resources.map((r, i) =>
-                          r.url?.startsWith("/api/v2/materials/") ? (
-                            <button
-                              key={i}
-                              type="button"
-                              onClick={() => void v2Api.openAuthorizedFile(r.url, r.title || mat.title)}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              <span>{r.title || r.url}</span>
-                            </button>
-                          ) : (
-                            <a
-                              key={i}
-                              href={r.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5" />
-                              <span>{r.title || r.url}</span>
-                            </a>
-                          )
-                        )}
+                      <div className="space-y-3">
+                        {mat.resources.map((r, i) => (
+                          <ResourcePreviewer
+                            key={i}
+                            url={r.url}
+                            title={r.title || mat.title}
+                          />
+                        ))}
                       </div>
                     )}
                   </div>
@@ -310,7 +321,6 @@ export const UploadStudyMaterialScreen: React.FC = () => {
               <option value="Slides">Slides</option>
               <option value="Code">Code</option>
               <option value="Video">Video</option>
-              <option value="Document">Document</option>
             </select>
           </div>
           <div>

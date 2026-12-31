@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { BookOpen, ChevronRight, Download, FileText, Star } from "lucide-react";
+import { BookOpen, ChevronRight, Download, ExternalLink, FileText, Star } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { VideoPlayer } from "@/components/lms/VideoPlayer";
@@ -93,6 +93,17 @@ export const StudentLectureDetailsScreen: React.FC = () => {
         subtitle={`${lecture.date} · ${lecture.time} · ${lecture.durationMins} mins`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {lecture.classLink && (
+              <a
+                href={lecture.classLink}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Join Class
+              </a>
+            )}
             <Link
               to={`/student/lectures/${lecture.id}/rate`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"

@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { BookOpen, ChevronRight, ExternalLink, FileText, Plus, Search, Upload } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { BookOpen, ChevronRight, ExternalLink, FileText, Loader2, Pencil, Plus, Search, Trash2, Upload, Video } from "lucide-react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { BackLink, PageHeader, StatCard, StatusBadge } from "@/components/ui/Primitives";
+import { VideoPlayer } from "@/components/lms/VideoPlayer";
 import { useLmsStore } from "@/data/mockDb";
 import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 
@@ -19,15 +20,28 @@ export const BatchLecturesListScreen: React.FC = () => {
   const [query, setQuery] = useState("");
   const batch = batches.find((b) => b.id === batchId);
 
+  const batchLectures = useMemo(
+    () => lectures.filter((l) => l.batchId === batchId),
+    [lectures, batchId]
+  );
+  const lecCounts = useMemo(() => {
+    let scheduled = 0;
+    let completed = 0;
+    for (const l of batchLectures) {
+      if (l.status === "completed") completed += 1;
+      else scheduled += 1;
+    }
+    return { all: batchLectures.length, scheduled, completed };
+  }, [batchLectures]);
+
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return lectures.filter((l) => {
-      if (l.batchId !== batchId) return false;
+    return batchLectures.filter((l) => {
       if (filter !== "all" && l.status !== filter) return false;
       if (q && !l.title.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [lectures, batchId, filter, query]);
+  }, [batchLectures, filter, query]);
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
@@ -38,28 +52,19 @@ export const BatchLecturesListScreen: React.FC = () => {
         title="Batch Lectures List"
         subtitle={`${batch.name} · ${list.length} ${list.length === 1 ? "session" : "sessions"}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to={`/batches/${batch.id}/lectures/transcripts`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <FileText className="h-3.5 w-3.5" />
-              Class Transcripts
-            </Link>
-            <Link
-              to={`/batches/${batch.id}/lectures/new`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-            >
-              <Plus className="h-4 w-4" />
-              Schedule New Lecture
-            </Link>
-          </div>
+          <Link
+            to={`/batches/${batch.id}/lectures/new`}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+          >
+            <Plus className="h-4 w-4" />
+            Schedule New Lecture
+          </Link>
         }
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
           <input
             id="lectures-search"
             type="text"
@@ -67,45 +72,66 @@ export const BatchLecturesListScreen: React.FC = () => {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search lectures..."
             aria-label="Search lectures"
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-full border border-slate-200 bg-white py-2 pl-10 pr-4 text-sm shadow-sm focus:border-indigo-400"
           />
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 self-start sm:self-auto">
-          {(["all", "scheduled", "completed"] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setFilter(st)}
-              className={`rounded-md px-3 py-1 text-xs font-medium capitalize ${
-                filter === st ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {st}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { key: "all", label: "All", count: lecCounts.all },
+              { key: "scheduled", label: "Scheduled", count: lecCounts.scheduled },
+              { key: "completed", label: "Completed", count: lecCounts.completed },
+            ] as const
+          ).map((chip) => {
+            const active = filter === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => setFilter(chip.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] ${
+                  active
+                    ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                }`}
+              >
+                {chip.label}
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {chip.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {list.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            No lectures linked to this batch pathway yet.
+          <div className="p-10 text-center space-y-2">
+            <BookOpen className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="text-sm font-medium text-slate-700">No lectures found</p>
+            <p className="text-xs text-slate-500">Schedule a session or adjust your filter.</p>
           </div>
         ) : (
           list.map((lec) => (
             <Link
               key={lec.id}
               to={`/batches/${batch.id}/lectures/${lec.id}`}
-              className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
+              className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5 hover:bg-slate-50 active:scale-[0.995] transition-all"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
                   <BookOpen className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">{lec.title}</p>
                   <p className="text-xs text-slate-500">
-                    {lec.date} · {lec.time} · {lec.durationMins} mins
+                    <span className="font-mono">{lec.date}</span> · {lec.time} ·{" "}
+                    <span className="font-mono">{lec.durationMins}</span> mins
                   </p>
                 </div>
               </div>
@@ -127,7 +153,7 @@ export const BatchLecturesListScreen: React.FC = () => {
 
 export const ScheduleNewLectureScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, scheduleLecture } = useLmsStore();
+  const { batches, scheduleLecture, createBroadcast } = useLmsStore();
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
 
@@ -135,12 +161,28 @@ export const ScheduleNewLectureScreen: React.FC = () => {
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [time, setTime] = useState("6:00 PM");
   const [durationMins, setDurationMins] = useState(75);
-  const [videoUrl, setVideoUrl] = useState("");
+  const [classLink, setClassLink] = useState("");
   const [description, setDescription] = useState("");
+  const [notifyStudents, setNotifyStudents] = useState(true);
+  const [customMessage, setCustomMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
+
+  const defaultNotificationTitle = `Live Class: ${title.trim() || "New Lecture"}`;
+  const defaultNotificationBody = [
+    `📢 Live Class Scheduled — ${batch.name}`,
+    ``,
+    `Topic: ${title.trim() || "[Lecture Title]"}`,
+    `Date: ${date || "[Date]"}`,
+    `Time: ${time.trim() || "[Time]"} (${durationMins} mins)`,
+    ...(classLink.trim() ? [`Join Link: ${classLink.trim()}`] : []),
+    ...(description.trim() ? [``, description.trim()] : []),
+    ``,
+    `Please join on time!`,
+  ].join("\n");
+  const notificationBody = customMessage ?? defaultNotificationBody;
 
   return (
     <div className="max-w-xl space-y-6">
@@ -159,9 +201,20 @@ export const ScheduleNewLectureScreen: React.FC = () => {
               date,
               time,
               durationMins,
-              videoUrl: videoUrl.trim() || undefined,
+              classLink: classLink.trim() || undefined,
               description: description.trim() || undefined,
             });
+            if (notifyStudents && notificationBody.trim()) {
+              try {
+                await createBroadcast(batch.id, {
+                  title: defaultNotificationTitle,
+                  message: notificationBody.trim(),
+                  channel: "In-App + Telegram",
+                });
+              } catch {
+                // Lecture is already scheduled; do not block navigation if broadcast fails
+              }
+            }
             navigate(`/batches/${batch.id}/lectures/${created.id}`);
           } catch (err: any) {
             setErrorMsg(err?.message || "Failed to schedule lecture.");
@@ -223,17 +276,20 @@ export const ScheduleNewLectureScreen: React.FC = () => {
           </div>
         </div>
         <div>
-          <label htmlFor="lec-video-url" className="block text-xs font-semibold text-slate-700">
-            Video / Meeting URL (optional)
+          <label htmlFor="lec-class-link" className="block text-xs font-semibold text-slate-700">
+            Class / Meeting Link (optional)
           </label>
           <input
-            id="lec-video-url"
+            id="lec-class-link"
             type="url"
-            value={videoUrl}
-            onChange={(e) => setVideoUrl(e.target.value)}
-            placeholder="https://meet.google.com/... or https://youtube.com/..."
+            value={classLink}
+            onChange={(e) => setClassLink(e.target.value)}
+            placeholder="https://meet.google.com/... or https://zoom.us/j/..."
             className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
+          <p className="mt-1 text-[11px] text-slate-500">
+            Shared with students to join the live session. Recording video link and transcript can be added after class.
+          </p>
         </div>
         <div>
           <label htmlFor="lec-desc" className="block text-xs font-semibold text-slate-700">
@@ -247,6 +303,46 @@ export const ScheduleNewLectureScreen: React.FC = () => {
             placeholder="Key topics and prerequisites..."
             className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
+        </div>
+        <div className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifyStudents}
+                onChange={(e) => setNotifyStudents(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 shrink-0"
+              />
+              <span>
+                <strong className="text-slate-900">Notify students (In-App + Telegram)</strong>
+                <br />
+                Sends a broadcast alert with class details and join link to this batch.
+              </span>
+            </label>
+            {notifyStudents && customMessage !== null && (
+              <button
+                type="button"
+                onClick={() => setCustomMessage(null)}
+                className="shrink-0 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
+              >
+                Reset template
+              </button>
+            )}
+          </div>
+          {notifyStudents && (
+            <div>
+              <label htmlFor="lec-notify-template" className="sr-only">
+                Notification template
+              </label>
+              <textarea
+                id="lec-notify-template"
+                rows={7}
+                value={notificationBody}
+                onChange={(e) => setCustomMessage(e.target.value)}
+                className="w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+          )}
         </div>
         <div className="flex items-center justify-end gap-2.5 pt-2">
           <Link
@@ -270,13 +366,51 @@ export const ScheduleNewLectureScreen: React.FC = () => {
 
 export const LectureDetailsScreen: React.FC = () => {
   const { batchId, lectureId } = useParams<{ batchId: string; lectureId: string }>();
-  const { batches, lectures } = useLmsStore();
+  const { batches, lectures, updateLectureVideoUrl } = useLmsStore();
   const batch = batches.find((b) => b.id === batchId);
   const lecture = lectures.find((l) => l.id === lectureId);
+
+  const [editingLink, setEditingLink] = useState(false);
+  const [linkInput, setLinkInput] = useState("");
+  const [savingLink, setSavingLink] = useState(false);
+  const [linkError, setLinkError] = useState("");
 
   if (!batch || !lecture) {
     return <BackLink to={`/batches/${batchId || ""}/lectures`} label="Back to Batch Lectures" />;
   }
+
+  const handleSaveLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = linkInput.trim();
+    if (trimmed && !/^https?:\/\/\S+$/i.test(trimmed)) {
+      setLinkError("Enter a valid URL starting with http:// or https://");
+      return;
+    }
+    setSavingLink(true);
+    setLinkError("");
+    try {
+      await updateLectureVideoUrl(batch.id, lecture.id, trimmed || null);
+      setEditingLink(false);
+    } catch (err: any) {
+      setLinkError(err?.message || "Failed to save video link.");
+    } finally {
+      setSavingLink(false);
+    }
+  };
+
+  const handleRemoveLink = async () => {
+    setSavingLink(true);
+    setLinkError("");
+    try {
+      await updateLectureVideoUrl(batch.id, lecture.id, null);
+      setLinkInput("");
+      setEditingLink(false);
+    } catch (err: any) {
+      setLinkError(err?.message || "Failed to remove video link.");
+    } finally {
+      setSavingLink(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -286,6 +420,17 @@ export const LectureDetailsScreen: React.FC = () => {
         subtitle={`${lecture.date} · ${lecture.time} · ${lecture.durationMins} mins`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {lecture.classLink && (
+              <a
+                href={lecture.classLink}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Join Live Class
+              </a>
+            )}
             {lecture.videoUrl && (
               <a
                 href={lecture.videoUrl}
@@ -336,20 +481,134 @@ export const LectureDetailsScreen: React.FC = () => {
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900">Class Transcript</h3>
-          <Link
-            to={`/batches/${batch.id}/lectures/${lecture.id}/transcript`}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
-          >
+          <div className="flex items-center gap-2">
+            <Video className="h-4 w-4 text-slate-500" />
+            <h3 className="text-sm font-semibold text-slate-900">Class Recording / Video Link</h3>
+          </div>
+          {!editingLink && (
+            <div className="flex items-center gap-3">
+              {lecture.videoUrl && (
+                <button
+                  type="button"
+                  disabled={savingLink}
+                  onClick={() => void handleRemoveLink()}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-60"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Remove
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setLinkInput(lecture.videoUrl || "");
+                  setLinkError("");
+                  setEditingLink(true);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+              >
+                {lecture.videoUrl ? (
+                  <>
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit Video Link
+                  </>
+                ) : (
+                  <>
+                    <Upload className="h-3.5 w-3.5" />
+                    Add Video Link →
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {editingLink ? (
+          <form onSubmit={handleSaveLink} className="space-y-3 pt-1">
+            {linkError && (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{linkError}</p>
+            )}
+            <input
+              type="url"
+              value={linkInput}
+              onChange={(e) => setLinkInput(e.target.value)}
+              placeholder="https://youtube.com/... or https://drive.google.com/..."
+              className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingLink(false);
+                  setLinkError("");
+                }}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingLink}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+              >
+                {savingLink && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Save Link
+              </button>
+            </div>
+          </form>
+        ) : lecture.videoUrl ? (
+          <div className="space-y-3 pt-1">
+            <VideoPlayer url={lecture.videoUrl} title={lecture.title} />
+            <a
+              href={lecture.videoUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 break-all text-xs font-medium text-indigo-600 hover:underline"
+            >
+              {lecture.videoUrl}
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            </a>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-600">
+            No video link yet. Add the recording link after class — students will only see the video button once a link is added.
+          </p>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <FileText className="h-4 w-4 text-slate-500" />
+            <h3 className="text-sm font-semibold text-slate-900">Class Transcript</h3>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
             {lecture.hasTranscript ? (
-              "Open Full Transcript Viewer →"
-            ) : (
               <>
+                <Link
+                  to={`/batches/${batch.id}/lectures/${lecture.id}/transcript?edit=1`}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit Transcript
+                </Link>
+                <Link
+                  to={`/batches/${batch.id}/lectures/${lecture.id}/transcript`}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+                >
+                  Open Viewer →
+                </Link>
+              </>
+            ) : (
+              <Link
+                to={`/batches/${batch.id}/lectures/${lecture.id}/transcript?edit=1`}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+              >
                 <Upload className="h-3.5 w-3.5" />
                 Add Transcript →
-              </>
+              </Link>
             )}
-          </Link>
+          </div>
         </div>
         <p className="text-sm text-slate-600">
           {lecture.transcriptSummary || "No transcript yet. Click Add Transcript to paste or upload session notes."}
@@ -412,20 +671,28 @@ interface TranscriptPayload {
 
 export const FullTranscriptViewerScreen: React.FC = () => {
   const { batchId, lectureId } = useParams<{ batchId: string; lectureId: string }>();
-  const { batches, lectures, markLectureHasTranscript } = useLmsStore();
+  const [searchParams] = useSearchParams();
+  const { batches, lectures, markLectureHasTranscript, clearLectureTranscript } = useLmsStore();
   const [searchTerm, setSearchTerm] = useState("");
   const [transcript, setTranscript] = useState<TranscriptPayload | null>(null);
   const [loading, setLoading] = useState(!USE_MOCK_DATA);
   const [errorMsg, setErrorMsg] = useState("");
-  const [showEditor, setShowEditor] = useState(false);
+  const [showEditor, setShowEditor] = useState(searchParams.get("edit") === "1");
   const [draftText, setDraftText] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [language, setLanguage] = useState("en");
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [saveNotice, setSaveNotice] = useState("");
 
   const batch = batches.find((b) => b.id === batchId);
   const lecture = lectures.find((l) => l.id === lectureId);
+
+  useEffect(() => {
+    if (USE_MOCK_DATA && lecture?.transcriptFull && !draftText) {
+      setDraftText(lecture.transcriptFull);
+    }
+  }, [lecture?.transcriptFull]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!batchId || !lectureId || USE_MOCK_DATA) {
@@ -537,17 +804,54 @@ export const FullTranscriptViewerScreen: React.FC = () => {
         title="Full Transcript Viewer"
         subtitle={`${lecture.title} · ${lecture.date}`}
         actions={
-          <button
-            type="button"
-            onClick={() => {
-              if (!showEditor && rawText && !draftText) setDraftText(rawText);
-              setShowEditor((v) => !v);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            {rawText ? "Replace Transcript" : "Add Transcript"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {rawText && (
+              <button
+                type="button"
+                disabled={removing}
+                onClick={async () => {
+                  if (!batchId || !lectureId) return;
+                  setRemoving(true);
+                  setErrorMsg("");
+                  setSaveNotice("");
+                  try {
+                    if (!USE_MOCK_DATA) {
+                      await v2Api.deleteTranscript(batchId, lectureId);
+                    }
+                    setTranscript(null);
+                    setDraftText("");
+                    setSelectedFile(null);
+                    setShowEditor(false);
+                    clearLectureTranscript(lectureId);
+                    setSaveNotice("Transcript removed.");
+                  } catch (err: any) {
+                    setErrorMsg(err?.message || "Failed to remove transcript.");
+                  } finally {
+                    setRemoving(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+              >
+                {removing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                Remove Transcript
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (!showEditor && rawText && !draftText) setDraftText(rawText);
+                setShowEditor((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              {rawText ? "Edit / Replace Transcript" : "Add Transcript"}
+            </button>
+          </div>
         }
       />
 

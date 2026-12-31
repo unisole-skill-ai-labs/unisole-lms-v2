@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from "react";
 import {
-  BarChart3,
   BookOpen,
   CalendarCheck,
   ClipboardCheck,
@@ -15,6 +14,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackLink, EntityNavCard, PageHeader, StatCard, StatusBadge } from "@/components/ui/Primitives";
+import { AnimatedProgressBar, BentoGrid, BentoItem } from "@/components/ui/Motion";
 import { useLmsStore } from "@/data/mockDb";
 import { USE_MOCK_DATA } from "@/lib/v2Api";
 
@@ -206,129 +206,152 @@ export const BatchInfoScreen: React.FC = () => {
         }
       />
 
-      <div>
-        <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Students &amp; Academics
-        </h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          <EntityNavCard
-            to={`/batches/${batch.id}/students`}
-            title="Batch Students List"
-            description={
-              isAdmin
-                ? "View learners, add/remove students, open Student Profile & Masquerade."
-                : "View enrolled learners and open student profiles."
-            }
-            meta={`${enrolledCount} enrolled`}
-            icon={<Users className="h-5 w-5" />}
-            accent="green"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/attendance`}
-            title="Batch Attendance Details"
-            description="Attendance percentages across enrolled learners."
-            meta={batch.attendanceAvg !== null ? `${batch.attendanceAvg}% average` : "Tracking pending"}
-            icon={<CalendarCheck className="h-5 w-5" />}
-            accent="violet"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/student-performance`}
-            title="Batch Student Performance"
-            description="Attendance, assignment scores & logbook hours per student."
-            meta={batch.completionAvg !== null ? `${batch.completionAvg}% completion` : `${batchLogs.length} log entries`}
-            icon={<TrendingUp className="h-5 w-5" />}
-            accent="blue"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/lectures`}
-            title="Lectures & Transcripts"
-            description="Browse sessions, lecture details & full transcripts."
-            meta={`${batchLectures.length} ${batchLectures.length === 1 ? "lecture" : "lectures"}`}
-            icon={<BookOpen className="h-5 w-5" />}
-            accent="blue"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/materials`}
-            title="Study Material"
-            description="Browse notes, PDFs, slides & code references."
-            meta={`${batchMaterials.length} ${batchMaterials.length === 1 ? "resource" : "resources"}`}
-            icon={<FileText className="h-5 w-5" />}
-            accent="blue"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/assignments`}
-            title="Assignments"
-            description="Inspect tasks, submissions & send revision notes."
-            meta={`${batchAssignments.length} ${batchAssignments.length === 1 ? "assignment" : "assignments"}`}
-            icon={<ClipboardCheck className="h-5 w-5" />}
-            accent="violet"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/logbooks`}
-            title="Logbooks"
-            description="Verify Theory / Practical / Field daily logs."
-            meta={`${batchLogs.length} ${batchLogs.length === 1 ? "entry" : "entries"}`}
-            icon={<GraduationCap className="h-5 w-5" />}
-            accent="violet"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/inbox`}
-            title="Inbox"
-            description="Unified 1-to-1 student chat with attachments & links."
-            meta="Direct learner messages"
-            icon={<MessageSquare className="h-5 w-5" />}
-            accent="orange"
-          />
-          <EntityNavCard
-            to={`/batches/${batch.id}/broadcasts`}
-            title="Broadcasts & Telegram"
-            description="Send cohort broadcasts & check Telegram link status."
-            meta={`${batchBroadcasts.length} ${batchBroadcasts.length === 1 ? "broadcast" : "broadcasts"}`}
-            icon={<Radio className="h-5 w-5" />}
-            accent="orange"
-          />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="bento-surface rounded-2xl p-5 transition-shadow duration-200 hover:shadow-bento-hover space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                Avg Attendance
+              </p>
+              <p className="mt-2 font-mono text-2xl font-semibold tabular-nums tracking-tight text-slate-900">
+                {batch.attendanceAvg !== null ? `${batch.attendanceAvg}%` : "—"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-violet-100 bg-violet-50 p-2.5 text-violet-600">
+              <CalendarCheck className="h-5 w-5" />
+            </div>
+          </div>
+          {batch.attendanceAvg !== null && (
+            <AnimatedProgressBar percent={batch.attendanceAvg} tone="violet" />
+          )}
+        </div>
+        <div className="bento-surface rounded-2xl p-5 transition-shadow duration-200 hover:shadow-bento-hover space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                Curriculum Completion
+              </p>
+              <p className="mt-2 font-mono text-2xl font-semibold tabular-nums tracking-tight text-slate-900">
+                {batch.completionAvg !== null ? `${batch.completionAvg}%` : "—"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-blue-100 bg-blue-50 p-2.5 text-blue-600">
+              <TrendingUp className="h-5 w-5" />
+            </div>
+          </div>
+          {batch.completionAvg !== null && (
+            <AnimatedProgressBar percent={batch.completionAvg} tone="indigo" />
+          )}
         </div>
       </div>
 
       <div>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-          {isAdmin ? "Batch Controls" : "Insights"}
+          Students &amp; Academics
         </h2>
-        <div className={`grid grid-cols-1 gap-4 ${isAdmin ? "sm:grid-cols-3" : "sm:grid-cols-1 max-w-md"}`}>
-          <EntityNavCard
-            to={`/batches/${batch.id}/performance`}
-            title="Batch Performance"
-            description="Overall cohort metrics & logged hours."
-            meta={
-              batch.attendanceAvg !== null
-                ? `${batch.attendanceAvg}% att.`
-                : `${enrolledCount} enrolled · ${batchLogs.reduce((a, l) => a + l.hours, 0)} hrs`
-            }
-            icon={<BarChart3 className="h-5 w-5" />}
-            accent="blue"
-          />
-          {isAdmin && (
-            <>
-              <EntityNavCard
-                to={`/batches/${batch.id}/transfer`}
-                title="Batch Settings"
-                description="Update cohort schedule or lifecycle status."
-                meta="Schedule & status"
-                icon={<Settings className="h-5 w-5" />}
-                accent="orange"
-              />
-              <EntityNavCard
-                to={`/batches/${batch.id}/remove`}
-                title="Remove Batch"
-                description="Permanently remove this cohort."
-                meta="Destructive action"
-                icon={<Trash2 className="h-5 w-5" />}
-                accent="orange"
-              />
-            </>
-          )}
-        </div>
+        <BentoGrid className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+          <BentoItem className="!border-0 !bg-transparent !shadow-none">
+            <EntityNavCard
+              to={`/batches/${batch.id}/students`}
+              title="Batch Students List"
+              description={
+                isAdmin
+                  ? "View learners, attendance, scores, add/remove students & Masquerade."
+                  : "View learners, attendance, assignment scores & logbook hours."
+              }
+              meta={`${enrolledCount} enrolled`}
+              icon={<Users className="h-5 w-5" />}
+              accent="green"
+            />
+          </BentoItem>
+          <BentoItem className="!border-0 !bg-transparent !shadow-none">
+            <EntityNavCard
+              to={`/batches/${batch.id}/lectures`}
+              title="Lectures & Transcripts"
+              description="Browse sessions, lecture details & full transcripts."
+              meta={`${batchLectures.length} ${batchLectures.length === 1 ? "lecture" : "lectures"}`}
+              icon={<BookOpen className="h-5 w-5" />}
+              accent="blue"
+            />
+          </BentoItem>
+          <BentoItem className="!border-0 !bg-transparent !shadow-none">
+            <EntityNavCard
+              to={`/batches/${batch.id}/materials`}
+              title="Study Material"
+              description="Browse notes, PDFs, slides & code references."
+              meta={`${batchMaterials.length} ${batchMaterials.length === 1 ? "resource" : "resources"}`}
+              icon={<FileText className="h-5 w-5" />}
+              accent="blue"
+            />
+          </BentoItem>
+          <BentoItem className="!border-0 !bg-transparent !shadow-none">
+            <EntityNavCard
+              to={`/batches/${batch.id}/assignments`}
+              title="Assignments"
+              description="Inspect tasks, submissions & send revision notes."
+              meta={`${batchAssignments.length} ${batchAssignments.length === 1 ? "assignment" : "assignments"}`}
+              icon={<ClipboardCheck className="h-5 w-5" />}
+              accent="violet"
+            />
+          </BentoItem>
+          <BentoItem className="!border-0 !bg-transparent !shadow-none">
+            <EntityNavCard
+              to={`/batches/${batch.id}/logbooks`}
+              title="Logbooks"
+              description="Verify Theory / Practical / Field daily logs."
+              meta={`${batchLogs.length} ${batchLogs.length === 1 ? "entry" : "entries"}`}
+              icon={<GraduationCap className="h-5 w-5" />}
+              accent="violet"
+            />
+          </BentoItem>
+          <BentoItem className="!border-0 !bg-transparent !shadow-none">
+            <EntityNavCard
+              to={`/batches/${batch.id}/inbox`}
+              title="Inbox"
+              description="Unified 1-to-1 student chat with attachments & links."
+              meta="Direct learner messages"
+              icon={<MessageSquare className="h-5 w-5" />}
+              accent="orange"
+            />
+          </BentoItem>
+          <BentoItem className="!border-0 !bg-transparent !shadow-none">
+            <EntityNavCard
+              to={`/batches/${batch.id}/broadcasts`}
+              title="Broadcasts & Telegram"
+              description="Send cohort broadcasts & check Telegram link status."
+              meta={`${batchBroadcasts.length} ${batchBroadcasts.length === 1 ? "broadcast" : "broadcasts"}`}
+              icon={<Radio className="h-5 w-5" />}
+              accent="orange"
+            />
+          </BentoItem>
+        </BentoGrid>
       </div>
+
+      {isAdmin && (
+        <div>
+          <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Batch Controls
+          </h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <EntityNavCard
+              to={`/batches/${batch.id}/transfer`}
+              title="Batch Settings"
+              description="Update cohort schedule or lifecycle status."
+              meta="Schedule & status"
+              icon={<Settings className="h-5 w-5" />}
+              accent="orange"
+            />
+            <EntityNavCard
+              to={`/batches/${batch.id}/remove`}
+              title="Remove Batch"
+              description="Permanently remove this cohort."
+              meta="Destructive action"
+              icon={<Trash2 className="h-5 w-5" />}
+              accent="orange"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
