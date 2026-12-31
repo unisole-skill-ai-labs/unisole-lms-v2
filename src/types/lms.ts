@@ -24,6 +24,8 @@ export interface Mentor {
   aiRating: number | null;
   attendanceRate: number | null;
   joinedAt: string;
+  isOnline?: boolean;
+  lastSeenAt?: string;
 }
 
 export interface Batch {
@@ -40,6 +42,7 @@ export interface Batch {
   schedule: string;
   startDate: string;
   capacity?: number;
+  targetLogbookHours?: number;
   status: "active" | "upcoming" | "completed";
   attendanceAvg: number | null;
   completionAvg: number | null;
@@ -59,6 +62,7 @@ export interface Student {
   logbookHours: number;
   telegramVerified: boolean;
   telegramHandle?: string;
+  telegramLinkedAt?: string;
 }
 
 export interface Lecture {
@@ -75,6 +79,17 @@ export interface Lecture {
   transcriptSummary?: string;
   transcriptFull?: string;
   attendanceCount: number | null;
+}
+
+export interface AttendanceRecord {
+  id: string;
+  batchId: string;
+  lectureId?: string;
+  studentId: string;
+  date: string;
+  topic: string;
+  status: "present" | "late" | "absent";
+  markedAt?: string;
 }
 
 export interface StudyMaterialResource {
@@ -107,6 +122,13 @@ export interface Assignment {
   submissionCount?: number;
 }
 
+export interface SubmissionAttachment {
+  name: string;
+  sizeBytes: number;
+  mimeType: string;
+  url?: string;
+}
+
 export interface AssignmentSubmission {
   id: string;
   assignmentId: string;
@@ -115,6 +137,8 @@ export interface AssignmentSubmission {
   rollNumber?: string;
   submittedAt: string;
   artifactUrl: string;
+  extraLinks?: string[];
+  attachments?: SubmissionAttachment[];
   text?: string;
   status: "pending" | "approved" | "revision_requested";
   marks?: number;
@@ -138,6 +162,8 @@ export interface DailyLogEntry {
   revisionNote?: string;
 }
 
+export type MessageDeliveryStatus = "sent" | "delivered" | "read";
+
 export interface ChatMessage {
   id: string;
   batchId: string;
@@ -149,6 +175,14 @@ export interface ChatMessage {
   attachmentLabel?: string;
   sentAt: string;
   sentAtIso?: string;
+  status?: MessageDeliveryStatus;
+  deliveredAt?: string;
+  readAt?: string;
+}
+
+export interface AnnouncementReadReceipt {
+  studentId: string;
+  readAt: string;
 }
 
 export interface Broadcast {
@@ -161,4 +195,6 @@ export interface Broadcast {
   sentAt: string;
   sentBy: string;
   deliveredCount: number;
+  seenCount?: number;
+  readReceipts?: AnnouncementReadReceipt[];
 }

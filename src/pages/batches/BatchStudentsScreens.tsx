@@ -8,10 +8,10 @@ import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 
 export const BatchStudentsListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, persona, isMockMode, syncBatchRoster } = useLmsStore();
+  const { batches, students, persona, syncBatchRoster } = useLmsStore();
   const [query, setQuery] = useState("");
   const batch = batches.find((b) => b.id === batchId);
-  const isAdmin = isMockMode || persona === "admin";
+  const isAdmin = persona === "admin";
 
   useEffect(() => {
     if (!USE_MOCK_DATA && batchId) {
@@ -752,7 +752,7 @@ export const RemoveStudentFromBatchScreen: React.FC = () => {
 
 export const StudentProfileScreen: React.FC = () => {
   const { batchId, studentId } = useParams<{ batchId: string; studentId: string }>();
-  const { batches, students, startMasquerade, persona, isMockMode } = useLmsStore();
+  const { batches, students, startMasquerade, persona } = useLmsStore();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -769,7 +769,7 @@ export const StudentProfileScreen: React.FC = () => {
         title={student.name}
         subtitle={`${student.rollNumber} · ${student.collegeName}`}
         actions={
-          isMockMode || persona === "admin" ? (
+          persona === "admin" ? (
             <button
               type="button"
               onClick={() => {

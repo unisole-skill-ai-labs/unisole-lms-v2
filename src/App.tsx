@@ -11,7 +11,7 @@ import {
 import { AppShell } from "@/components/layout/AppShell";
 import { DevEnvBanner } from "@/components/layout/DevEnvBanner";
 import { LmsStoreProvider, useLmsStore } from "@/data/mockDb";
-import { homePathForPersona } from "@/lib/v2Mappers";
+import { homePathForPersona, isSupervisorUser, resolveUserPersona } from "@/lib/v2Mappers";
 import type { PersonaRole } from "@/types/lms";
 import { AdminLoginScreen } from "@/pages/auth/AdminLoginScreen";
 import { LoginScreen } from "@/pages/auth/LoginScreen";
@@ -97,7 +97,6 @@ import { StudentDashboardScreen } from "@/pages/student/StudentDashboardScreen";
 import {
   MaterialViewerDownloadScreen,
   RateMentorSessionScreen,
-  StudentClassTranscriptScreen,
   StudentLectureDetailsScreen,
   StudentLecturesListScreen,
   StudentStudyMaterialListScreen,
@@ -115,19 +114,51 @@ import {
   StudentAnnouncementsListScreen,
   StudentAttendanceHistoryScreen,
   StudentMentorChatScreen,
-  StudentPerformanceAttendanceScreen,
   StudentProfileSettingsScreen,
   TelegramVerificationScreen,
 } from "@/pages/student/StudentPortalMiscScreens";
 
+function isPathAllowedForPersona(path: string, role: PersonaRole): boolean {
+  const clean = path.split("?")[0].split("#")[0];
+  if (role === "admin") {
+    return (
+      clean === "/" ||
+      clean.startsWith("/admin") ||
+      clean.startsWith("/mentors") ||
+      clean.startsWith("/batches") ||
+      clean.startsWith("/profile")
+    );
+  }
+  if (role === "mentor") {
+    return clean.startsWith("/batches") || clean.startsWith("/profile");
+  }
+  return clean.startsWith("/student");
+}
+
 const RoleRoute: React.FC<{
   allowed: PersonaRole[];
   children: React.ReactElement;
-}> = ({ allowed, children }) => {
-  const { persona, masqueradeStudentId } = useLmsStore();
+  checkBatchOwnership?: boolean;
+}> = ({ allowed, children, checkBatchOwnership = false }) => {
+  const { persona, masqueradeStudentId, authUser, batches, isMockMode } = useLmsStore();
+  const location = useLocation();
   const effectiveRole: PersonaRole = masqueradeStudentId ? "student" : persona;
   if (!allowed.includes(effectiveRole)) {
     return <Navigate to={homePathForPersona(effectiveRole)} replace />;
+  }
+  // Prevent mentors from accessing another mentor's batch by changing :batchId in the URL
+  if (checkBatchOwnership && effectiveRole === "mentor") {
+    const isSupervisor = !isMockMode && isSupervisorUser(authUser);
+    if (!isSupervisor) {
+      const match = location.pathname.match(/^\/batches\/([^/]+)/);
+      const batchId = match && match[1] !== "new" ? match[1] : undefined;
+      if (batchId && authUser?.id) {
+        const targetBatch = batches.find((b) => b.id === batchId);
+        if (targetBatch && targetBatch.mentorId !== authUser.id) {
+          return <Navigate to="/batches" replace />;
+        }
+      }
+    }
   }
   return children;
 };
@@ -167,7 +198,7 @@ const NotFoundScreen: React.FC<{ homePath: string }> = ({ homePath }) => (
     <p className="text-5xl font-bold text-slate-300">404</p>
     <h1 className="text-xl font-semibold text-slate-900">Page not found</h1>
     <p className="text-sm text-slate-500 max-w-sm">
-      The link you followed doesn't match any screen in Unisole LMS v2.
+      The link you followed doesn't match any screen in Unisole LMS.
     </p>
     <Link
       to={homePath}
@@ -190,11 +221,19 @@ const AppRoutes: React.FC = () => {
     refreshToken: string | undefined,
     portal: "student" | "staff"
   ) => {
+    const resolvedRole = portal === "student" ? "student" : resolveUserPersona(user);
     handleLoginSuccess(user, token, refreshToken, portal);
     const params = new URLSearchParams(location.search);
     const rawRedirect = params.get("redirect");
-    if (rawRedirect && rawRedirect.startsWith("/") && !rawRedirect.startsWith("//")) {
+    if (
+      rawRedirect &&
+      rawRedirect.startsWith("/") &&
+      !rawRedirect.startsWith("//") &&
+      isPathAllowedForPersona(rawRedirect, resolvedRole)
+    ) {
       navigate(rawRedirect, { replace: true });
+    } else {
+      navigate(homePathForPersona(resolvedRole), { replace: true });
     }
   };
 
@@ -287,48 +326,48 @@ const AppRoutes: React.FC = () => {
         {/* Batches Core, Students & Masquerade */}
         <Route path="/batches" element={<RoleRoute allowed={["admin", "mentor"]}><BatchesScreen /></RoleRoute>} />
         <Route path="/batches/new" element={<RoleRoute allowed={["admin"]}><AddBatchScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId" element={<RoleRoute allowed={["admin", "mentor"]}><BatchInfoScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/performance" element={<RoleRoute allowed={["admin", "mentor"]}><BatchPerformanceScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchInfoScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/performance" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchPerformanceScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/transfer" element={<RoleRoute allowed={["admin"]}><TransferBatchScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/remove" element={<RoleRoute allowed={["admin"]}><RemoveBatchScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/students" element={<RoleRoute allowed={["admin", "mentor"]}><BatchStudentsListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/students" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchStudentsListScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/students/add" element={<RoleRoute allowed={["admin"]}><AddStudentToBatchScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/students/remove" element={<RoleRoute allowed={["admin"]}><RemoveStudentFromBatchScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/students/:studentId" element={<RoleRoute allowed={["admin", "mentor"]}><StudentProfileScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/attendance" element={<RoleRoute allowed={["admin", "mentor"]}><BatchAttendanceDetailsScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/student-performance" element={<RoleRoute allowed={["admin", "mentor"]}><BatchStudentPerformanceScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/students/:studentId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><StudentProfileScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/attendance" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchAttendanceDetailsScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/student-performance" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchStudentPerformanceScreen /></RoleRoute>} />
 
         {/* Batch Lectures, Transcripts & Study Material */}
-        <Route path="/batches/:batchId/lectures" element={<RoleRoute allowed={["admin", "mentor"]}><BatchLecturesListScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/lectures/new" element={<RoleRoute allowed={["admin", "mentor"]}><ScheduleNewLectureScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/lectures/transcripts" element={<RoleRoute allowed={["admin", "mentor"]}><BatchClassTranscriptsScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/lectures/:lectureId" element={<RoleRoute allowed={["admin", "mentor"]}><LectureDetailsScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/lectures/:lectureId/transcript" element={<RoleRoute allowed={["admin", "mentor"]}><FullTranscriptViewerScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/materials" element={<RoleRoute allowed={["admin", "mentor"]}><StudyMaterialListScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/materials/upload" element={<RoleRoute allowed={["admin", "mentor"]}><UploadStudyMaterialScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/lectures" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchLecturesListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/lectures/new" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><ScheduleNewLectureScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/lectures/transcripts" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchClassTranscriptsScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/lectures/:lectureId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><LectureDetailsScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/lectures/:lectureId/transcript" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><FullTranscriptViewerScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/materials" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><StudyMaterialListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/materials/upload" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><UploadStudyMaterialScreen /></RoleRoute>} />
 
         {/* Batch Assignments & Logbooks Review */}
-        <Route path="/batches/:batchId/assignments" element={<RoleRoute allowed={["admin", "mentor"]}><AssignmentsListScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/assignments/new" element={<RoleRoute allowed={["admin", "mentor"]}><CreateNewAssignmentScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/assignments/:assignmentId" element={<RoleRoute allowed={["admin", "mentor"]}><AssignmentDetailsScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/assignments/:assignmentId/submissions" element={<RoleRoute allowed={["admin", "mentor"]}><AssignmentSubmissionsListScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/assignments/:assignmentId/submissions/:submissionId" element={<RoleRoute allowed={["admin", "mentor"]}><StudentAssignmentReviewScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/assignments/:assignmentId/submissions/:submissionId/revision" element={<RoleRoute allowed={["admin", "mentor"]}><AssignmentRevisionNoteScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/logbooks" element={<RoleRoute allowed={["admin", "mentor"]}><LogbooksListScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/logbooks/:studentId" element={<RoleRoute allowed={["admin", "mentor"]}><StudentLogbookMentorViewScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/logbooks/:studentId/logs" element={<RoleRoute allowed={["admin", "mentor"]}><DailyLogsListScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/logbooks/:studentId/logs/:logId" element={<RoleRoute allowed={["admin", "mentor"]}><DailyLogEntryReviewScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/logbooks/:studentId/logs/:logId/revision" element={<RoleRoute allowed={["admin", "mentor"]}><LogEntryRevisionNoteScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/assignments" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><AssignmentsListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/assignments/new" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><CreateNewAssignmentScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/assignments/:assignmentId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><AssignmentDetailsScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/assignments/:assignmentId/submissions" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><AssignmentSubmissionsListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/assignments/:assignmentId/submissions/:submissionId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><StudentAssignmentReviewScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/assignments/:assignmentId/submissions/:submissionId/revision" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><AssignmentRevisionNoteScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/logbooks" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><LogbooksListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/logbooks/:studentId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><StudentLogbookMentorViewScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/logbooks/:studentId/logs" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><DailyLogsListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/logbooks/:studentId/logs/:logId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><DailyLogEntryReviewScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/logbooks/:studentId/logs/:logId/revision" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><LogEntryRevisionNoteScreen /></RoleRoute>} />
 
         {/* Batch Inbox, Broadcasts & Telegram List */}
-        <Route path="/batches/:batchId/inbox" element={<RoleRoute allowed={["admin", "mentor"]}><InboxScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/inbox/students" element={<RoleRoute allowed={["admin", "mentor"]}><InboxStudentsListScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/inbox/students/:studentId" element={<RoleRoute allowed={["admin", "mentor"]}><StudentMessageScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/broadcasts" element={<RoleRoute allowed={["admin", "mentor"]}><BroadcastsScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/broadcasts/list" element={<RoleRoute allowed={["admin", "mentor"]}><BroadcastListScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/broadcasts/new" element={<RoleRoute allowed={["admin", "mentor"]}><CreateNewBroadcastScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/broadcasts/telegram" element={<RoleRoute allowed={["admin", "mentor"]}><TelegramVerificationListScreen /></RoleRoute>} />
-        <Route path="/batches/:batchId/broadcasts/:broadcastId" element={<RoleRoute allowed={["admin", "mentor"]}><BroadcastDetailsScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/inbox" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><InboxScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/inbox/students" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><InboxStudentsListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/inbox/students/:studentId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><StudentMessageScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/broadcasts" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BroadcastsScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/broadcasts/list" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BroadcastListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/broadcasts/new" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><CreateNewBroadcastScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/broadcasts/telegram" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><TelegramVerificationListScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/broadcasts/:broadcastId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BroadcastDetailsScreen /></RoleRoute>} />
 
         {/* Shared Staff Profile / Password */}
         <Route path="/profile/password" element={<RoleRoute allowed={["admin", "mentor"]}><ChangePasswordScreen /></RoleRoute>} />
@@ -337,7 +376,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/student" element={<RoleRoute allowed={["student"]}><StudentDashboardScreen /></RoleRoute>} />
         <Route path="/student/lectures" element={<RoleRoute allowed={["student"]}><StudentLecturesListScreen /></RoleRoute>} />
         <Route path="/student/lectures/:lectureId" element={<RoleRoute allowed={["student"]}><StudentLectureDetailsScreen /></RoleRoute>} />
-        <Route path="/student/lectures/:lectureId/transcript" element={<RoleRoute allowed={["student"]}><StudentClassTranscriptScreen /></RoleRoute>} />
+        <Route path="/student/lectures/:lectureId/transcript" element={<Navigate to="/student/lectures" replace />} />
         <Route path="/student/lectures/:lectureId/rate" element={<RoleRoute allowed={["student"]}><RateMentorSessionScreen /></RoleRoute>} />
         <Route path="/student/materials" element={<RoleRoute allowed={["student"]}><StudentStudyMaterialListScreen /></RoleRoute>} />
         <Route path="/student/materials/:materialId" element={<RoleRoute allowed={["student"]}><MaterialViewerDownloadScreen /></RoleRoute>} />
@@ -348,8 +387,9 @@ const AppRoutes: React.FC = () => {
         <Route path="/student/logbook/new" element={<RoleRoute allowed={["student"]}><CreateEditDailyLogScreen /></RoleRoute>} />
         <Route path="/student/logbook/:logId" element={<RoleRoute allowed={["student"]}><StudentLogEntryDetailsScreen /></RoleRoute>} />
         <Route path="/student/logbook/:logId/edit" element={<RoleRoute allowed={["student"]}><CreateEditDailyLogScreen /></RoleRoute>} />
-        <Route path="/student/performance" element={<RoleRoute allowed={["student"]}><StudentPerformanceAttendanceScreen /></RoleRoute>} />
-        <Route path="/student/performance/attendance" element={<RoleRoute allowed={["student"]}><StudentAttendanceHistoryScreen /></RoleRoute>} />
+        <Route path="/student/attendance" element={<RoleRoute allowed={["student"]}><StudentAttendanceHistoryScreen /></RoleRoute>} />
+        <Route path="/student/performance" element={<Navigate to="/student" replace />} />
+        <Route path="/student/performance/attendance" element={<Navigate to="/student/attendance" replace />} />
         <Route path="/student/chat" element={<RoleRoute allowed={["student"]}><StudentMentorChatScreen /></RoleRoute>} />
         <Route path="/student/announcements" element={<RoleRoute allowed={["student"]}><StudentAnnouncementsListScreen /></RoleRoute>} />
         <Route path="/student/announcements/:broadcastId" element={<RoleRoute allowed={["student"]}><AnnouncementDetailsScreen /></RoleRoute>} />
