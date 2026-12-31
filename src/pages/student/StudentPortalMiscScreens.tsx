@@ -419,38 +419,9 @@ export const AnnouncementDetailsScreen: React.FC = () => {
 };
 
 export const StudentProfileSettingsScreen: React.FC = () => {
-  const { students, activeStudentId, batches, refreshLiveData } = useLmsStore();
+  const { students, activeStudentId, batches } = useLmsStore();
   const student = students.find((s) => s.id === activeStudentId);
   const batch = student?.batchId ? batches.find((b) => b.id === student.batchId) : undefined;
-  const [botUsername, setBotUsername] = useState("unisole_support_prod_bot");
-  const [tgLinked, setTgLinked] = useState(Boolean(student?.telegramVerified));
-  const [tgHandle, setTgHandle] = useState<string | null>(student?.telegramHandle || null);
-  const [checkingTg, setCheckingTg] = useState(false);
-
-  const checkTelegramStatus = async () => {
-    if (USE_MOCK_DATA) return;
-    setCheckingTg(true);
-    try {
-      const res = await v2Api.getTelegramMe();
-      if (res.botUsername) setBotUsername(res.botUsername.replace(/^@/, ""));
-      setTgLinked(Boolean(res.telegramLinked));
-      setTgHandle(res.telegramUsername ? `@${res.telegramUsername.replace(/^@/, "")}` : null);
-      if (res.telegramLinked) {
-        void refreshLiveData();
-      }
-    } catch {
-      // keep existing status
-    } finally {
-      setCheckingTg(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!USE_MOCK_DATA) {
-      void checkTelegramStatus();
-    }
-  }, []);
-
   if (!student) return <BackLink to="/student" label="Back to Student Dashboard" />;
 
   const hasRoll = Boolean(student.rollNumber && student.rollNumber !== "—");
@@ -464,41 +435,21 @@ export const StudentProfileSettingsScreen: React.FC = () => {
         subtitle={hasRoll ? `${student.name} · ${student.rollNumber}` : student.name}
       />
 
-      {!tgLinked && (
+      {!student.telegramVerified && (
         <div
           role="alert"
-          className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-950 shadow-sm"
+          className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-950 shadow-sm"
         >
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-amber-900">
-                Telegram not linked — you are missing important updates
-              </p>
-              <p className="text-xs leading-relaxed text-amber-800">
-                Open our Telegram bot (@{botUsername}), tap <strong>Start</strong>, and share your registered mobile number ({student.phone || "on file"}) to link your account.
-              </p>
-            </div>
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+            <AlertTriangle className="h-5 w-5" />
           </div>
-          <div className="flex flex-wrap items-center gap-2 pl-12">
-            <a
-              href={`https://t.me/${botUsername}?start=connect`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"
-            >
-              Connect Telegram Bot →
-            </a>
-            <button
-              type="button"
-              disabled={checkingTg}
-              onClick={() => void checkTelegramStatus()}
-              className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
-            >
-              {checkingTg ? "Checking..." : "Refresh Status"}
-            </button>
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-amber-900">
+              Telegram not linked — you are missing important updates
+            </p>
+            <p className="text-xs leading-relaxed text-amber-800">
+              You might be missing live class links, announcements, and reminders. Please contact your mentor to help you connect with Telegram.
+            </p>
           </div>
         </div>
       )}
@@ -530,21 +481,13 @@ export const StudentProfileSettingsScreen: React.FC = () => {
         </p>
         <div className="flex flex-wrap items-center gap-2 pt-1">
           <strong className="text-slate-900">Telegram:</strong>
-          {tgLinked ? (
+          {student.telegramVerified ? (
             <StatusBadge
-              label={`Linked${tgHandle ? ` (${tgHandle})` : ""}`}
+              label={`Linked${student.telegramHandle ? ` (${student.telegramHandle})` : ""}`}
               tone="success"
             />
           ) : (
-            <>
-              <StatusBadge label="Not Linked" tone="warning" />
-              <Link
-                to="/student/telegram"
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-              >
-                Link now →
-              </Link>
-            </>
+            <StatusBadge label="Not Linked" tone="warning" />
           )}
         </div>
       </div>
@@ -553,35 +496,25 @@ export const StudentProfileSettingsScreen: React.FC = () => {
 };
 
 export const TelegramVerificationScreen: React.FC = () => {
-  const { students, activeStudentId, refreshLiveData } = useLmsStore();
+  const { students, activeStudentId } = useLmsStore();
   const student = students.find((s) => s.id === activeStudentId);
   const [linked, setLinked] = useState(Boolean(student?.telegramVerified));
   const [tgHandle, setTgHandle] = useState<string | null>(student?.telegramHandle || null);
-  const [botUsername, setBotUsername] = useState("unisole_support_prod_bot");
-  const [checking, setChecking] = useState(false);
-
-  const loadTgStatus = async () => {
-    if (USE_MOCK_DATA) return;
-    setChecking(true);
-    try {
-      const res = await v2Api.getTelegramMe();
-      if (res.botUsername) setBotUsername(res.botUsername.replace(/^@/, ""));
-      setLinked(Boolean(res.telegramLinked));
-      setTgHandle(res.telegramUsername ? `@${res.telegramUsername.replace(/^@/, "")}` : null);
-      if (res.telegramLinked) {
-        void refreshLiveData();
-      }
-    } catch {
-      // ignore
-    } finally {
-      setChecking(false);
-    }
-  };
 
   useEffect(() => {
-    if (!USE_MOCK_DATA) {
-      void loadTgStatus();
-    }
+    if (USE_MOCK_DATA) return;
+    let cancelled = false;
+    v2Api
+      .getTelegramMe()
+      .then((res) => {
+        if (cancelled) return;
+        setLinked(Boolean(res.telegramLinked));
+        setTgHandle(res.telegramUsername ? `@${res.telegramUsername.replace(/^@/, "")}` : null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   if (!student) return <BackLink to="/student/profile" label="Back to Profile" />;
@@ -607,39 +540,18 @@ export const TelegramVerificationScreen: React.FC = () => {
       ) : (
         <div
           role="alert"
-          className="space-y-4 rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950 shadow-sm"
+          className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950 shadow-sm"
         >
-          <div className="flex items-start gap-3">
-            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-              <AlertTriangle className="h-5 w-5" />
-            </div>
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-amber-900">
-                Connect your Telegram in 2 quick steps
-              </p>
-              <p className="text-xs leading-relaxed text-amber-800">
-                1. Tap <strong>Connect Telegram Bot</strong> below to open <strong>@{botUsername}</strong> in Telegram.<br />
-                2. Tap <strong>Start</strong> and share your registered mobile number (<strong>{student.phone || "on file"}</strong>).
-              </p>
-            </div>
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+            <AlertTriangle className="h-5 w-5" />
           </div>
-          <div className="flex flex-wrap items-center gap-2.5 pl-12">
-            <a
-              href={`https://t.me/${botUsername}?start=connect`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"
-            >
-              Connect Telegram Bot →
-            </a>
-            <button
-              type="button"
-              disabled={checking}
-              onClick={() => void loadTgStatus()}
-              className="rounded-lg border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
-            >
-              {checking ? "Checking..." : "I’ve Connected — Refresh"}
-            </button>
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-amber-900">
+              Telegram not linked — you might be missing some important notifications
+            </p>
+            <p className="text-xs leading-relaxed text-amber-800">
+              Your Telegram is not linked, so contact your mentor to help you connect with Telegram.
+            </p>
           </div>
         </div>
       )}
