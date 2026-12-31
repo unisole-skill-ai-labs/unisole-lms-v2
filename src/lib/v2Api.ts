@@ -246,8 +246,21 @@ export const v2Api = {
   listMentors: () => request<{ mentors: any[] }>("/api/v2/mentors"),
   getMentor: (mentorId: string) =>
     request<{ mentor: any; batches: any[]; ratings: any[] }>(`/api/v2/mentors/${mentorId}`),
-  createMentor: (body: { name: string; email?: string; phone?: string; specialization?: string }) =>
-    request<{ mentor: any }>("/api/v2/mentors", { method: "POST", body: JSON.stringify(body) }),
+  createMentor: (body: {
+    name: string;
+    email?: string;
+    phone?: string;
+    specialization?: string;
+    generateCredentials?: boolean;
+  }) =>
+    request<{ mentor: any; credentials?: any }>("/api/v2/mentors", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  generateMentorCredentials: (mentorId: string) =>
+    request<{ credentials: any; mentor: any }>(`/api/v2/mentors/${mentorId}/credentials`, {
+      method: "POST",
+    }),
   deleteMentor: (mentorId: string) =>
     request<{ success: boolean }>(`/api/v2/mentors/${mentorId}`, { method: "DELETE" }),
   assignBatchToMentor: (mentorId: string, batchId: string) =>

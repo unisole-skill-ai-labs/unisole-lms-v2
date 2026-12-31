@@ -89,6 +89,9 @@ export function mapApiMentor(raw: any): Mentor {
     name: String(raw.name || "Mentor"),
     email: String(raw.email || ""),
     phone: String(raw.phone || ""),
+    username: raw.username ? String(raw.username) : null,
+    hasLogin: Boolean(raw.hasLogin),
+    mustChangePassword: Boolean(raw.mustChangePassword),
     specialization: String(raw.specialization || "General Mentorship"),
     status: raw.status === "inactive" ? "inactive" : "active",
     studentRating:

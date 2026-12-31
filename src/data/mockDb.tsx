@@ -33,6 +33,7 @@ import type {
   DailyLogEntry,
   Lecture,
   Mentor,
+  MentorCredentials,
   PersonaRole,
   Student,
   StudyMaterial,
@@ -337,7 +338,8 @@ interface LmsStoreContextValue {
   logs: DailyLogEntry[];
   messages: ChatMessage[];
   broadcasts: Broadcast[];
-  addMentor: (input: { name: string; email: string; phone: string; specialization: string }) => Promise<Mentor>;
+  addMentor: (input: { name: string; email: string; phone: string; specialization: string; generateCredentials?: boolean }) => Promise<{ mentor: Mentor; credentials?: MentorCredentials }>;
+  generateMentorCredentials: (mentorId: string) => Promise<MentorCredentials>;
   removeMentor: (mentorId: string) => void;
   assignBatchToMentor: (batchId: string, mentorId: string) => void;
   unassignBatchFromMentor: (batchId: string) => void;
@@ -757,18 +759,22 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     email: string;
     phone: string;
     specialization: string;
-  }): Promise<Mentor> => {
+    generateCredentials?: boolean;
+  }): Promise<{ mentor: Mentor; credentials?: MentorCredentials }> => {
     if (!USE_MOCK_DATA) {
       const res = await v2Api.createMentor(input);
       const mapped = mapApiMentor(res.mentor);
       setMentors((prev) => [mapped, ...prev]);
-      return mapped;
+      return { mentor: mapped, credentials: res.credentials || undefined };
     }
     const created: Mentor = {
       id: `mnt_${Date.now()}`,
       name: input.name.trim(),
       email: input.email.trim(),
       phone: input.phone.trim(),
+      username: input.generateCredentials ? input.email.split("@")[0] : null,
+      hasLogin: Boolean(input.generateCredentials),
+      mustChangePassword: Boolean(input.generateCredentials),
       specialization: input.specialization.trim(),
       status: "active",
       studentRating: null,
@@ -778,7 +784,53 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       joinedAt: new Date().toISOString().slice(0, 10),
     };
     setMentors((prev) => [created, ...prev]);
-    return created;
+    const credentials: MentorCredentials | undefined = input.generateCredentials
+      ? {
+          username: created.username || created.id,
+          email: created.email || null,
+          phone: created.phone || null,
+          tempPassword: `Uni${Math.floor(1000 + Math.random() * 9000)}Kp`,
+          mustChangePassword: true,
+          isReset: false,
+        }
+      : undefined;
+    return { mentor: created, credentials };
+  };
+
+  const generateMentorCredentials = async (mentorId: string): Promise<MentorCredentials> => {
+    if (!USE_MOCK_DATA) {
+      const res = await v2Api.generateMentorCredentials(mentorId);
+      setMentors((prev) =>
+        prev.map((m) =>
+          m.id === mentorId
+            ? {
+                ...m,
+                username: res.credentials?.username || m.username,
+                hasLogin: true,
+                mustChangePassword: true,
+              }
+            : m
+        )
+      );
+      return res.credentials as MentorCredentials;
+    }
+    const target = mentors.find((m) => m.id === mentorId);
+    const creds: MentorCredentials = {
+      username: target?.username || target?.email?.split("@")[0] || mentorId,
+      email: target?.email || null,
+      phone: target?.phone || null,
+      tempPassword: `Uni${Math.floor(1000 + Math.random() * 9000)}Kp`,
+      mustChangePassword: true,
+      isReset: Boolean(target?.hasLogin),
+    };
+    setMentors((prev) =>
+      prev.map((m) =>
+        m.id === mentorId
+          ? { ...m, username: creds.username, hasLogin: true, mustChangePassword: true }
+          : m
+      )
+    );
+    return creds;
   };
 
   const removeMentor = (mentorId: string) => {
@@ -1371,6 +1423,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         messages,
         broadcasts,
         addMentor,
+        generateMentorCredentials,
         removeMentor,
         assignBatchToMentor,
         unassignBatchFromMentor,

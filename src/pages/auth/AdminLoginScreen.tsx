@@ -12,6 +12,7 @@ import {
   User,
 } from "lucide-react";
 import { AuthShowcase } from "@/components/auth/AuthShowcase";
+import { ChangePasswordForm } from "@/components/auth/ChangePasswordForm";
 import { v2Api, type AuthUser } from "@/lib/v2Api";
 import { resolveUserPersona } from "@/lib/v2Mappers";
 
@@ -25,13 +26,18 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [pendingChange, setPendingChange] = useState<{
+    user: AuthUser;
+    token: string;
+    refreshToken?: string;
+  } | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
     if (!username.trim() || !password) {
-      setError("Username or mobile number and password are required.");
+      setError("Email, username, or mobile number and password are required.");
       return;
     }
 
@@ -48,9 +54,32 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
           "This account is a Student account. Please sign in from the Student Portal."
         );
       }
+      if (response.mustChangePassword || (response.user as any)?.mustChangePassword) {
+        setPendingChange({ user: response.user, token, refreshToken: response.refreshToken });
+        return;
+      }
       onSuccess(response.user, token, response.refreshToken);
     } catch (err: any) {
       setError(err?.message || "Invalid staff credentials or unauthorized account.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleForcedPasswordChange = async (values: { newPassword: string }) => {
+    if (!pendingChange) return;
+    setIsLoading(true);
+    try {
+      const res = await v2Api.changePassword(
+        { newPassword: values.newPassword },
+        pendingChange.token
+      );
+      const nextToken = res.token || res.accessToken || pendingChange.token;
+      onSuccess(
+        res.user || pendingChange.user,
+        nextToken,
+        res.refreshToken || pendingChange.refreshToken
+      );
     } finally {
       setIsLoading(false);
     }
@@ -86,6 +115,22 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
 
         {/* Centered Staff Auth Card */}
         <main className="my-auto py-8 w-full max-w-[380px] mx-auto space-y-6">
+          {pendingChange ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <ChangePasswordForm
+                requireCurrentPassword={false}
+                isLoading={isLoading}
+                title="Set Your New Password"
+                subtitle={`Welcome ${pendingChange.user.name || ""}. Please replace your temporary password before continuing.`}
+                onSubmit={handleForcedPasswordChange}
+                onCancel={() => {
+                  setPendingChange(null);
+                  setPassword("");
+                }}
+              />
+            </div>
+          ) : (
+            <>
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 ring-1 ring-indigo-200/70">
               <ShieldCheck className="h-3.5 w-3.5" />
@@ -115,7 +160,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
                 htmlFor="staff-login-username"
                 className="block text-xs font-medium text-slate-700"
               >
-                Username or Phone Number
+                Email, Username, or Phone
               </label>
               <div className="relative">
                 <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -127,7 +172,7 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
                   aria-invalid={Boolean(error)}
                   required
                   autoFocus
-                  placeholder="Enter your username or phone"
+                  placeholder="Enter email, username, or phone"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   className={`w-full pl-10 pr-3.5 py-2.5 min-h-[44px] text-sm rounded-xl border bg-white text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 transition-colors ${
@@ -193,6 +238,8 @@ export const AdminLoginScreen: React.FC<AdminLoginScreenProps> = ({ onSuccess })
               )}
             </button>
           </form>
+            </>
+          )}
         </main>
 
         {/* Bottom Footnote */}

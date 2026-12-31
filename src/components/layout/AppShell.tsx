@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   Eye,
   GraduationCap,
+  KeyRound,
   LayoutDashboard,
   Layers,
   LogOut,
@@ -357,7 +358,7 @@ export const AppShell: React.FC = () => {
                   </div>
 
                   <div className="py-1">
-                    {persona === "student" && (
+                    {persona === "student" ? (
                       <button
                         type="button"
                         role="menuitem"
@@ -369,6 +370,19 @@ export const AppShell: React.FC = () => {
                       >
                         <ShieldCheck className="h-3.5 w-3.5 text-slate-500" />
                         Profile &amp; Telegram
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          navigate("/profile/password");
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <KeyRound className="h-3.5 w-3.5 text-slate-500" />
+                        Change Password
                       </button>
                     )}
 
