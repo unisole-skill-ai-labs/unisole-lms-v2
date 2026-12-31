@@ -19,8 +19,12 @@ import { useLmsStore } from "@/data/mockDb";
 
 export const BatchInfoScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, mentors, students, lectures, materials, assignments, logs, broadcasts } = useLmsStore();
+  const { batches, mentors, students, lectures, materials, assignments, logs, broadcasts, updateBatchInfo } = useLmsStore();
   const batch = batches.find((b) => b.id === batchId);
+  const [editingCap, setEditingCap] = useState(false);
+  const [capVal, setCapVal] = useState<string>(String(batch?.capacity ?? 45));
+  const [savingCap, setSavingCap] = useState(false);
+  const [capErr, setCapErr] = useState("");
 
   if (!batch) {
     return (
@@ -41,6 +45,24 @@ export const BatchInfoScreen: React.FC = () => {
   const batchLogs = logs.filter((l) => l.batchId === batch.id);
   const batchBroadcasts = broadcasts.filter((b) => b.batchId === batch.id);
 
+  const handleSaveCap = async () => {
+    const parsed = Number(capVal);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 200) {
+      setCapErr("1–200 only");
+      return;
+    }
+    setSavingCap(true);
+    setCapErr("");
+    try {
+      await updateBatchInfo(batch.id, { capacity: parsed });
+      setEditingCap(false);
+    } catch (err: any) {
+      setCapErr(err?.message || "Failed");
+    } finally {
+      setSavingCap(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <BackLink to="/batches" label="Back to Batches" />
@@ -49,7 +71,54 @@ export const BatchInfoScreen: React.FC = () => {
         subtitle={`${batch.code} · ${batch.pathway} · ${batch.schedule} · Capacity: ${batchStudents.length}/${batch.capacity ?? 45} · Mentor: ${
           mentor?.name || "Unassigned"
         }`}
-        actions={<StatusBadge label={batch.status} tone="success" />}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {editingCap ? (
+              <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 shadow-sm">
+                <span className="text-[11px] font-medium text-slate-600">Cap:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={capVal}
+                  onChange={(e) => setCapVal(e.target.value)}
+                  className="w-14 rounded border border-slate-300 px-1.5 py-0.5 text-xs font-semibold text-slate-800"
+                />
+                <button
+                  type="button"
+                  disabled={savingCap}
+                  onClick={handleSaveCap}
+                  className="rounded bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {savingCap ? "..." : "Save"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCap(false);
+                    setCapErr("");
+                  }}
+                  className="text-[11px] text-slate-500 hover:text-slate-700"
+                >
+                  Cancel
+                </button>
+                {capErr && <span className="text-[11px] text-rose-600">{capErr}</span>}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setCapVal(String(batch.capacity ?? 45));
+                  setEditingCap(true);
+                }}
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Edit Capacity ({batch.capacity ?? 45})
+              </button>
+            )}
+            <StatusBadge label={batch.status} tone="success" />
+          </div>
+        }
       />
 
       {/* Core Batch Operations */}

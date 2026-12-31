@@ -67,12 +67,12 @@ flowchart LR
 
 ### Batches & Batch Operations Branch (38)
 - Batches Screen
-- Batch Info Screen
+- Batch Info Screen *(inline Edit Capacity control 1–200 in header)*
 - Batch Performance Screen
 - Add Batch Screen *(supports configurable capacity 1–200, default 45)*
 - Remove Batch Screen
 - Transfer Batch Screen *(updates schedule, cohort status & capacity 1–200)*
-- Add Student to Batch Screen
+- Add Student to Batch Screen *(inline Batch Capacity editor 1–200 in header for quick scaling during bulk add)*
 - Remove Student from Batch Screen
 - Batch Students List Screen
 - Student Profile Screen *(contains `masquarde leraner` action → `Student Dashboard Screen`)*
