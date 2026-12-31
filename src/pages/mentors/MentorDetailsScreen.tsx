@@ -1,22 +1,41 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   ArrowLeftRight,
   BarChart3,
   CalendarCheck,
+  KeyRound,
   Layers,
+  Loader2,
   MinusCircle,
   PlusCircle,
   Trash2,
   Users,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BackLink, EntityNavCard, PageHeader, StatusBadge } from "@/components/ui/Primitives";
+import { MentorCredentialsModal } from "@/components/mentors/MentorCredentialsModal";
 import { useLmsStore } from "@/data/mockDb";
+import type { MentorCredentials } from "@/types/lms";
 
 export const MentorDetailsScreen: React.FC = () => {
   const { mentorId } = useParams<{ mentorId: string }>();
-  const { mentors, batches, students } = useLmsStore();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { mentors, batches, students, generateMentorCredentials } = useLmsStore();
   const mentor = mentors.find((m) => m.id === mentorId);
+
+  const [credentials, setCredentials] = useState<MentorCredentials | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [credError, setCredError] = useState("");
+
+  useEffect(() => {
+    const incoming = (location.state as { credentials?: MentorCredentials } | null)?.credentials;
+    if (incoming) {
+      setCredentials(incoming);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate]);
 
   if (!mentor) {
     return (
@@ -34,6 +53,20 @@ export const MentorDetailsScreen: React.FC = () => {
   const mentorStudentsCount = students.filter((s) => assignedBatchIds.has(s.batchId)).length;
   const subtitleParts = [mentor.specialization, mentor.email, mentor.phone].filter(Boolean);
 
+  const handleGenerate = async () => {
+    setGenerating(true);
+    setCredError("");
+    try {
+      const creds = await generateMentorCredentials(mentor.id);
+      setConfirmReset(false);
+      setCredentials(creds);
+    } catch (err: any) {
+      setCredError(err?.message || "Failed to generate login credentials.");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <BackLink to="/mentors" label="Back to Mentor Management" />
@@ -41,11 +74,46 @@ export const MentorDetailsScreen: React.FC = () => {
         title={mentor.name}
         subtitle={subtitleParts.join(" · ")}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              label={
+                mentor.hasLogin
+                  ? mentor.mustChangePassword
+                    ? "Temp Password"
+                    : "Login Ready"
+                  : "No Login"
+              }
+              tone={
+                mentor.hasLogin
+                  ? mentor.mustChangePassword
+                    ? "warning"
+                    : "info"
+                  : "neutral"
+              }
+            />
             <StatusBadge
               label={mentor.status}
               tone={mentor.status === "active" ? "success" : "neutral"}
             />
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => {
+                if (mentor.hasLogin) {
+                  setConfirmReset(true);
+                } else {
+                  void handleGenerate();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {generating ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <KeyRound className="h-3.5 w-3.5" />
+              )}
+              {mentor.hasLogin ? "Reset Password" : "Generate Login"}
+            </button>
             <Link
               to={`/mentors/${mentor.id}/remove`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
@@ -56,6 +124,47 @@ export const MentorDetailsScreen: React.FC = () => {
           </div>
         }
       />
+
+      {credError && (
+        <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
+          {credError}
+        </p>
+      )}
+
+      {confirmReset && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          <span>
+            Resetting password for <strong>{mentor.name}</strong> will immediately invalidate their
+            current password and generate a new temporary password.
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setConfirmReset(false)}
+              className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 font-semibold text-amber-900 hover:bg-amber-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={generating}
+              onClick={() => void handleGenerate()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+            >
+              {generating && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Confirm Reset
+            </button>
+          </div>
+        </div>
+      )}
+
+      {credentials && (
+        <MentorCredentialsModal
+          mentorName={mentor.name}
+          credentials={credentials}
+          onClose={() => setCredentials(null)}
+        />
+      )}
 
       <div>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
