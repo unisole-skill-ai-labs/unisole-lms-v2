@@ -51,8 +51,8 @@ flowchart LR
 - Admin Dashboard Screen
 
 ### Mentor Management Branch (13)
-- Mentor Management Screen
-- Mentor Details Screen
+- Mentor Management Screen *(shows `No Login` status badge when credentials are not yet generated)*
+- Mentor Details Screen *(includes Generate Login / Reset Password button + one-time Copy Credentials modal)*
 - Mentor Performance Screen
 - Mentor Student Rating Screen
 - Mentor AI Rating Screen

@@ -16,6 +16,7 @@ import { AdminLoginScreen } from "@/pages/auth/AdminLoginScreen";
 import { LoginScreen } from "@/pages/auth/LoginScreen";
 import { SsoCallbackScreen } from "@/pages/auth/SsoCallbackScreen";
 import { AdminDashboardScreen } from "@/pages/admin/AdminDashboardScreen";
+import { ChangePasswordScreen } from "@/pages/profile/ChangePasswordScreen";
 import {
   AddMentorScreen,
   MentorManagementScreen,
@@ -312,6 +313,9 @@ const AppRoutes: React.FC = () => {
         <Route path="/batches/:batchId/broadcasts/new" element={<RoleRoute allowed={["admin", "mentor"]}><CreateNewBroadcastScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/broadcasts/telegram" element={<RoleRoute allowed={["admin", "mentor"]}><TelegramVerificationListScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/broadcasts/:broadcastId" element={<RoleRoute allowed={["admin", "mentor"]}><BroadcastDetailsScreen /></RoleRoute>} />
+
+        {/* Shared Staff Profile / Password */}
+        <Route path="/profile/password" element={<RoleRoute allowed={["admin", "mentor"]}><ChangePasswordScreen /></RoleRoute>} />
 
         {/* Student / Learner Portal */}
         <Route path="/student" element={<RoleRoute allowed={["student"]}><StudentDashboardScreen /></RoleRoute>} />

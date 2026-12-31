@@ -1,10 +1,22 @@
 export type PersonaRole = "admin" | "mentor" | "student";
 
+export interface MentorCredentials {
+  username: string;
+  email: string | null;
+  phone: string | null;
+  tempPassword: string;
+  mustChangePassword: boolean;
+  isReset?: boolean;
+}
+
 export interface Mentor {
   id: string;
   name: string;
   email: string;
   phone: string;
+  username?: string | null;
+  hasLogin?: boolean;
+  mustChangePassword?: boolean;
   specialization: string;
   status: "active" | "inactive";
   studentRating: number | null;
