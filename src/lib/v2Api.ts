@@ -206,6 +206,15 @@ export const v2Api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  exchangeSsoCode: (code: string) =>
+    request<AuthResponse>(
+      "/api/auth/sso/exchange",
+      {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      },
+      false
+    ),
   me: () => request<AuthUser>("/api/auth/me"),
 
   // Public dropdown options
