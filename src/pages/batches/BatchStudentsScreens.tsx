@@ -191,24 +191,28 @@ export const AddStudentToBatchScreen: React.FC = () => {
     let cancelled = false;
     setLoadingCandidates(true);
     setBulkError("");
-    v2Api
-      .listUnassignedStudents(batch.id, {
-        college: collegeFilter || undefined,
-        program: programFilter || undefined,
-        field: fieldFilter || undefined,
-      })
-      .then((res) => {
-        if (!cancelled) setCandidates(res.students || []);
-      })
-      .catch((err) => {
-        if (!cancelled) setBulkError(err?.message || "Failed to load students");
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingCandidates(false);
-      });
+    setSelectedIds([]);
+    const timer = setTimeout(() => {
+      v2Api
+        .listUnassignedStudents(batch.id, {
+          college: collegeFilter || undefined,
+          program: programFilter || undefined,
+          field: fieldFilter || undefined,
+        })
+        .then((res) => {
+          if (!cancelled) setCandidates(res.students || []);
+        })
+        .catch((err) => {
+          if (!cancelled) setBulkError(err?.message || "Failed to load students");
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingCandidates(false);
+        });
+    }, 180);
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [batch?.id, collegeFilter, programFilter, fieldFilter, students]);
 
@@ -329,15 +333,27 @@ export const AddStudentToBatchScreen: React.FC = () => {
             <label htmlFor="bulk-field" className="block text-[11px] font-semibold text-slate-600">
               Field / Topic
             </label>
-            <input
-              id="bulk-field"
-              type="text"
-              list="batch-topic-options"
-              value={fieldFilter}
-              onChange={(e) => setFieldFilter(e.target.value)}
-              placeholder="e.g. Generative AI, Data Engineering..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-            />
+            <div className="relative mt-1">
+              <input
+                id="bulk-field"
+                type="text"
+                list="batch-topic-options"
+                value={fieldFilter}
+                onChange={(e) => setFieldFilter(e.target.value)}
+                placeholder="e.g. Generative AI, Data Engineering..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-7 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+              {fieldFilter && (
+                <button
+                  type="button"
+                  onClick={() => setFieldFilter("")}
+                  aria-label="Clear field filter"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-slate-700"
+                >
+                  ×
+                </button>
+              )}
+            </div>
             <datalist id="batch-topic-options">
               {topicOptions.map((topic) => (
                 <option key={topic} value={topic} />
