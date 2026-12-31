@@ -1,8 +1,21 @@
-export const API_BASE =
-  (import.meta as any).env?.VITE_API_BASE_URL?.replace(/\/$/, "") || "http://localhost:3000";
+const isBrowser = typeof window !== "undefined";
+const hostname = isBrowser ? window.location.hostname : "";
+const isLocalHost = !hostname || hostname === "localhost" || hostname === "127.0.0.1";
 
+export const API_BASE = (
+  (import.meta as any).env?.VITE_API_BASE_URL ||
+  (hostname.includes("stg")
+    ? "https://stg.engine.unisole.org"
+    : !isLocalHost
+    ? "https://api.unisole.org"
+    : "http://localhost:3000")
+).replace(/\/+$/, "");
+
+const envUseMock = (import.meta as any).env?.VITE_USE_MOCK;
 export const USE_MOCK_DATA =
-  String((import.meta as any).env?.VITE_USE_MOCK ?? "true").toLowerCase() !== "false";
+  envUseMock !== undefined && envUseMock !== ""
+    ? String(envUseMock).toLowerCase() !== "false"
+    : isLocalHost;
 
 export const TOKEN_STORAGE_KEY = "unisole_token";
 export const REFRESH_TOKEN_STORAGE_KEY = "unisole_refresh_token";
@@ -257,15 +270,17 @@ export const v2Api = {
     request<any>(`/api/v2/batches/${batchId}`, { method: "DELETE" }),
   getBatchStudents: (batchId: string) =>
     request<{ students: any[] }>(`/api/v2/batches/${batchId}/students`),
+  listInternshipTopics: () =>
+    request<{ topics: string[] }>(`/api/v2/batches/topics`),
   listUnassignedStudents: (
     batchId: string,
-    filters?: { college?: string; program?: string; search?: string; includeUnpaid?: boolean }
+    filters?: { college?: string; program?: string; field?: string; search?: string }
   ) => {
     const params = new URLSearchParams();
     if (filters?.college) params.set("college", filters.college);
     if (filters?.program) params.set("program", filters.program);
+    if (filters?.field) params.set("field", filters.field);
     if (filters?.search) params.set("search", filters.search);
-    if (filters?.includeUnpaid) params.set("includeUnpaid", "true");
     const qs = params.toString();
     return request<{ students: any[] }>(
       `/api/v2/batches/${batchId}/unassigned-students${qs ? `?${qs}` : ""}`

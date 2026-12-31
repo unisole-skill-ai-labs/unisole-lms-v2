@@ -127,6 +127,7 @@ export function mapApiBatch(raw: any): Batch {
     ),
     schedule: String(raw.schedule || raw.scheduleText || raw.schedule_text || "Schedule TBD"),
     startDate: String(raw.startDate || raw.start_date || raw.createdAt || new Date().toISOString()).slice(0, 10),
+    capacity: Number(raw.capacity ?? 45),
     status,
     attendanceAvg:
       raw.attendanceAvg !== undefined && raw.attendanceAvg !== null

@@ -122,6 +122,9 @@ export const BatchesScreen: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex items-center gap-3 shrink-0 pt-2 sm:pt-0">
+                  <span className="hidden sm:inline-flex text-xs font-medium text-slate-500">
+                    {count} / {batch.capacity ?? 45} students
+                  </span>
                   <ChevronRight className="h-4 w-4 text-slate-400" />
                 </div>
               </Link>
@@ -141,6 +144,7 @@ export const AddBatchScreen: React.FC = () => {
   const [pathway, setPathway] = useState("");
   const [schedule, setSchedule] = useState("");
   const [startDate, setStartDate] = useState("2027-01-05");
+  const [capacity, setCapacity] = useState(45);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -156,6 +160,7 @@ export const AddBatchScreen: React.FC = () => {
         pathway: pathway || "Python & AI Agent Development",
         schedule: schedule || "Mon–Fri · 6:00 PM IST",
         startDate,
+        capacity,
       });
       navigate(`/batches/${created.id}`);
     } catch (err: any) {
@@ -231,18 +236,34 @@ export const AddBatchScreen: React.FC = () => {
             className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
-        <div>
-          <label htmlFor="batch-schedule" className="block text-xs font-semibold text-slate-700">
-            Class Schedule
-          </label>
-          <input
-            id="batch-schedule"
-            type="text"
-            value={schedule}
-            onChange={(e) => setSchedule(e.target.value)}
-            placeholder="Mon–Fri · 6:00 PM IST"
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-          />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="batch-schedule" className="block text-xs font-semibold text-slate-700">
+              Class Schedule
+            </label>
+            <input
+              id="batch-schedule"
+              type="text"
+              value={schedule}
+              onChange={(e) => setSchedule(e.target.value)}
+              placeholder="Mon–Fri · 6:00 PM IST"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+          <div>
+            <label htmlFor="batch-capacity" className="block text-xs font-semibold text-slate-700">
+              Capacity (1–200)
+            </label>
+            <input
+              id="batch-capacity"
+              type="number"
+              min={1}
+              max={200}
+              value={capacity}
+              onChange={(e) => setCapacity(Math.min(200, Math.max(1, Number(e.target.value) || 45)))}
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
         </div>
 
         {errorMsg && (

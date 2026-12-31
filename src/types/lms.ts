@@ -27,6 +27,7 @@ export interface Batch {
   pathway: string;
   schedule: string;
   startDate: string;
+  capacity?: number;
   status: "active" | "upcoming" | "completed";
   attendanceAvg: number | null;
   completionAvg: number | null;

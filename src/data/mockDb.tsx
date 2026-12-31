@@ -342,9 +342,9 @@ interface LmsStoreContextValue {
   assignBatchToMentor: (batchId: string, mentorId: string) => void;
   unassignBatchFromMentor: (batchId: string) => void;
   transferBatchBetweenMentors: (batchId: string, toMentorId: string) => void;
-  addBatch: (input: { name: string; code: string; pathway: string; schedule: string; startDate: string }) => Promise<Batch>;
+  addBatch: (input: { name: string; code: string; pathway: string; schedule: string; startDate: string; capacity?: number }) => Promise<Batch>;
   removeBatch: (batchId: string) => Promise<void>;
-  updateBatchInfo: (batchId: string, patch: Partial<Pick<Batch, "name" | "schedule" | "status">>) => Promise<void>;
+  updateBatchInfo: (batchId: string, patch: Partial<Pick<Batch, "name" | "schedule" | "status" | "capacity">>) => Promise<void>;
   addStudentToBatch: (batchId: string, input: { name: string; phone: string; email: string; rollNumber: string; collegeName: string }) => Promise<Student>;
   assignExistingStudentsToBatch: (batchId: string, userIds: string[]) => Promise<void>;
   removeStudentFromBatch: (studentId: string) => void;
@@ -843,11 +843,13 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     pathway: string;
     schedule: string;
     startDate: string;
+    capacity?: number;
   }): Promise<Batch> => {
     if (!USE_MOCK_DATA) {
       const res = await v2Api.createBatch({
         name: input.name.trim(),
         scheduleText: input.schedule.trim() || undefined,
+        capacity: input.capacity ?? 45,
         status: "ACTIVE",
       });
       await refreshLiveData();
@@ -862,6 +864,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       pathway: input.pathway.trim(),
       schedule: input.schedule.trim(),
       startDate: input.startDate || new Date().toISOString().slice(0, 10),
+      capacity: input.capacity ?? 45,
       status: "active",
       attendanceAvg: null,
       completionAvg: 0,
@@ -882,12 +885,13 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const updateBatchInfo = async (
     batchId: string,
-    patch: Partial<Pick<Batch, "name" | "schedule" | "status">>
+    patch: Partial<Pick<Batch, "name" | "schedule" | "status" | "capacity">>
   ) => {
     if (!USE_MOCK_DATA) {
       await v2Api.updateBatch(batchId, {
         ...(patch.name !== undefined ? { name: patch.name } : {}),
         ...(patch.schedule !== undefined ? { scheduleText: patch.schedule } : {}),
+        ...(patch.capacity !== undefined ? { capacity: patch.capacity } : {}),
         ...(patch.status !== undefined ? { status: patch.status.toUpperCase() } : {}),
       });
       await refreshLiveData();
