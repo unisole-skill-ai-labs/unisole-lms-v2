@@ -32,3 +32,4 @@ flowchart LR
 4. **No Legacy UI Assumptions:** Reusing the old backend does **not** mean porting old UI screens or NEP-only workflows blindly. Conditionals/programs are still handled intentionally per v2 design.
 5. **Backend Repo Reference:** `unisole-skill-ai-labs/unisole-engine` (branches: `staging` → `production`).
 6. **SSO Handoff (`/sso`):** `SsoCallbackScreen` exchanges one-time `?code=...` tokens from `unisole-seo` (`crs_int_*` / `pwy_int_*` internship redirects) via `POST /api/auth/sso/exchange`, stores the returned JWT/refresh token, and routes learners to `/student` (staff to their portal home).
+7. **Lazy Batch Loading & Overview (`GET /api/v2/admin/overview`):** Admin/mentor boot loads only mentors, batches, and overview KPIs (eliminating the N+1 40-batch storm); individual batch details load lazily via `ensureBatchLoaded(batchId)`, and student dashboard/profile display `enrolledCourses`.
