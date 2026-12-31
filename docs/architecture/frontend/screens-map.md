@@ -125,6 +125,6 @@ flowchart LR
 - Student Announcements List Screen
 - Announcement Details Screen
 - Student Profile & Settings Screen
-- Telegram Verification Screen *(direct `https://t.me/<botUsername>?start=connect` CTA + live status refresh)*
+- Telegram Verification Screen
 
 > When renaming, adding, or removing any screen in code, update **this file** and the diagram above in the same PR.
