@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   BarChart3,
   BookOpen,
@@ -16,6 +16,7 @@ import {
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackLink, EntityNavCard, PageHeader, StatCard, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
+import { USE_MOCK_DATA } from "@/lib/v2Api";
 
 export const BatchInfoScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
@@ -31,8 +32,15 @@ export const BatchInfoScreen: React.FC = () => {
     persona,
     isMockMode,
     updateBatchInfo,
+    syncBatchRoster,
   } = useLmsStore();
   const batch = batches.find((b) => b.id === batchId);
+
+  useEffect(() => {
+    if (!USE_MOCK_DATA && batchId) {
+      void syncBatchRoster(batchId);
+    }
+  }, [batchId, syncBatchRoster]);
   const [editingCap, setEditingCap] = useState(false);
   const [capVal, setCapVal] = useState<string>(String(batch?.capacity ?? 45));
   const [savingCap, setSavingCap] = useState(false);
@@ -57,6 +65,7 @@ export const BatchInfoScreen: React.FC = () => {
   const mentorName =
     batch.mentorName || mentors.find((m) => m.id === batch.mentorId)?.name || "Unassigned";
   const batchStudents = students.filter((s) => s.batchId === batch.id);
+  const enrolledCount = batch.studentCount ?? batchStudents.length;
   const batchLectures = lectures.filter((l) => l.batchId === batch.id);
   const batchMaterials = materials.filter((m) => m.batchId === batch.id);
   const batchAssignments = assignments.filter((a) => a.batchId === batch.id);
@@ -104,7 +113,7 @@ export const BatchInfoScreen: React.FC = () => {
       <BackLink to="/batches" label="Back to Batches" />
       <PageHeader
         title={batch.name}
-        subtitle={`${batch.code} · ${batch.pathway} · ${batch.schedule} · Capacity: ${batchStudents.length}/${batch.capacity ?? 45} · Mentor: ${mentorName}`}
+        subtitle={`${batch.code} · ${batch.pathway} · ${batch.schedule} · Capacity: ${enrolledCount}/${batch.capacity ?? 45} · Mentor: ${mentorName}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isAdmin &&
@@ -211,7 +220,7 @@ export const BatchInfoScreen: React.FC = () => {
                 ? "View learners, add/remove students, open Student Profile & Masquerade."
                 : "View enrolled learners and open student profiles."
             }
-            meta={`${batchStudents.length} enrolled`}
+            meta={`${enrolledCount} enrolled`}
             icon={<Users className="h-5 w-5" />}
             accent="green"
           />
@@ -294,7 +303,7 @@ export const BatchInfoScreen: React.FC = () => {
             meta={
               batch.attendanceAvg !== null
                 ? `${batch.attendanceAvg}% att.`
-                : `${batchStudents.length} enrolled · ${batchLogs.reduce((a, l) => a + l.hours, 0)} hrs`
+                : `${enrolledCount} enrolled · ${batchLogs.reduce((a, l) => a + l.hours, 0)} hrs`
             }
             icon={<BarChart3 className="h-5 w-5" />}
             accent="blue"

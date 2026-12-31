@@ -97,7 +97,8 @@ export const BatchesScreen: React.FC = () => {
           filtered.map((batch) => {
             const mentorName =
               batch.mentorName || mentors.find((m) => m.id === batch.mentorId)?.name || "Unassigned";
-            const count = students.filter((s) => s.batchId === batch.id).length;
+            const count =
+              batch.studentCount ?? students.filter((s) => s.batchId === batch.id).length;
             return (
               <Link
                 key={batch.id}

@@ -74,7 +74,7 @@ flowchart LR
 - Transfer Batch Screen *(updates batch name, schedule, cohort status & capacity 1–200)*
 - Add Student to Batch Screen *(inline Batch Capacity editor 1–200 in header, debounced punctuation-insensitive College/Program/Field-Topic filters with searchable datalists, B.Sc. sub-stream separation for Physics/Chemistry/Mathematics/Medical, `GenAI` abbreviation matching, paid-only candidates, plus live manual single-student creation with E.164 `PhoneInput`)*
 - Remove Student from Batch Screen
-- Batch Students List Screen
+- Batch Students List Screen *(on-demand live `syncBatchRoster` hydration so all batches beyond 25 sync immediately)*
 - Student Profile Screen *(contains `masquarde leraner` action → `Student Dashboard Screen`)*
 - Batch Attendance Details Screen
 - Batch Student Performance Screen
