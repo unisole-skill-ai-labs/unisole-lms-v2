@@ -1,21 +1,28 @@
+import { getDevEnvConfig } from "@/lib/devEnv";
+import mockAuth from "@/data/mockAuth.json";
+
 const isBrowser = typeof window !== "undefined";
 const hostname = isBrowser ? window.location.hostname : "";
 const isLocalHost = !hostname || hostname === "localhost" || hostname === "127.0.0.1";
+const devConfig = import.meta.env.DEV ? getDevEnvConfig() : null;
 
 export const API_BASE = (
-  (import.meta as any).env?.VITE_API_BASE_URL ||
-  (hostname.includes("stg")
-    ? "https://stg.engine.unisole.org"
-    : !isLocalHost
-    ? "https://api.unisole.org"
-    : "http://localhost:3000")
+  devConfig
+    ? devConfig.apiBaseUrl
+    : (import.meta as any).env?.VITE_API_BASE_URL ||
+      (hostname.includes("stg")
+        ? "https://stg.engine.unisole.org"
+        : !isLocalHost
+        ? "https://api.unisole.org"
+        : "http://localhost:3000")
 ).replace(/\/+$/, "");
 
 const envUseMock = (import.meta as any).env?.VITE_USE_MOCK;
-export const USE_MOCK_DATA =
-  envUseMock !== undefined && envUseMock !== ""
-    ? String(envUseMock).toLowerCase() !== "false"
-    : isLocalHost;
+export const USE_MOCK_DATA = devConfig
+  ? devConfig.useMock
+  : envUseMock !== undefined && envUseMock !== ""
+  ? String(envUseMock).toLowerCase() !== "false"
+  : isLocalHost;
 
 export const TOKEN_STORAGE_KEY = "unisole_token";
 export const REFRESH_TOKEN_STORAGE_KEY = "unisole_refresh_token";
@@ -156,28 +163,78 @@ export const v2Api = {
   health: () => request<{ status: string; apiVersion: string }>("/api/v2/health"),
 
   // Auth
-  getAuthMethods: () => request<AuthMethodsResponse>("/api/auth/methods"),
-  checkUser: (body: { phone: string }) =>
-    request<CheckUserResponse>("/api/auth/check-user", {
+  getAuthMethods: () =>
+    USE_MOCK_DATA
+      ? Promise.resolve<AuthMethodsResponse>({ passwordLoginEnabled: false, otpEnabled: true })
+      : request<AuthMethodsResponse>("/api/auth/methods"),
+  checkUser: (body: { phone: string }) => {
+    if (USE_MOCK_DATA) {
+      const clean = body.phone.replace(/\D/g, "");
+      const found = mockAuth.students.find((s) => s.phone === clean);
+      return Promise.resolve<CheckUserResponse>({
+        exists: Boolean(found),
+        user: found || null,
+      });
+    }
+    return request<CheckUserResponse>("/api/auth/check-user", {
       method: "POST",
       body: JSON.stringify(body),
-    }),
+    });
+  },
   login: (body: {
     phone: string;
     name?: string;
     collegeName?: string;
     collegeId?: string;
     branch?: string;
-  }) =>
-    request<AuthResponse>("/api/auth/login", {
+  }) => {
+    if (USE_MOCK_DATA) {
+      const clean = body.phone.replace(/\D/g, "");
+      const found = mockAuth.students.find((s) => s.phone === clean);
+      const user: AuthUser = found
+        ? { ...found }
+        : {
+            id: `stu-mock-${clean}`,
+            name: body.name || "Student",
+            phone: clean,
+            role: "STUDENT",
+            roles: ["STUDENT"],
+          };
+      return Promise.resolve<AuthResponse>({
+        token: `mock-token-${user.id}`,
+        accessToken: `mock-token-${user.id}`,
+        user,
+      });
+    }
+    return request<AuthResponse>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(body),
-    }),
-  adminLogin: (body: { username: string; password: string }) =>
-    request<AuthResponse>("/api/auth/admin-login", {
+    });
+  },
+  adminLogin: (body: { username: string; password: string }) => {
+    if (USE_MOCK_DATA) {
+      const id = body.username.trim().toLowerCase();
+      const found = mockAuth.staff.find(
+        (u) =>
+          u.username.toLowerCase() === id ||
+          u.email.toLowerCase() === id ||
+          u.phone === id
+      );
+      if (!found || found.password !== body.password) {
+        return Promise.reject(new Error("Invalid username or password."));
+      }
+      const { password: _pw, ...user } = found;
+      return Promise.resolve<AuthResponse>({
+        token: `mock-token-${user.id}`,
+        accessToken: `mock-token-${user.id}`,
+        user,
+      });
+    }
+    return request<AuthResponse>("/api/auth/admin-login", {
       method: "POST",
       body: JSON.stringify(body),
-    }),
+    });
+  },
   passwordLogin: (body: { phone: string; password: string }) =>
     request<AuthResponse>("/api/auth/password-login", {
       method: "POST",
@@ -190,10 +247,12 @@ export const v2Api = {
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     }),
   sendOtp: (body: { phone: string; channel?: string }) =>
-    request<{ success: boolean; message?: string }>("/api/auth/send-otp", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
+    USE_MOCK_DATA
+      ? Promise.resolve({ success: true, message: `Mock OTP sent: ${mockAuth.otpCode}` })
+      : request<{ success: boolean; message?: string }>("/api/auth/send-otp", {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
   verifyOtp: (body: {
     phone: string;
     otp: string;
@@ -201,11 +260,35 @@ export const v2Api = {
     collegeName?: string;
     collegeId?: string;
     branch?: string;
-  }) =>
-    request<AuthResponse>("/api/auth/verify-otp", {
+  }) => {
+    if (USE_MOCK_DATA) {
+      if (body.otp.trim() !== mockAuth.otpCode) {
+        return Promise.reject(
+          new Error(`Invalid OTP. Local mock OTP is ${mockAuth.otpCode}.`)
+        );
+      }
+      const clean = body.phone.replace(/\D/g, "");
+      const found = mockAuth.students.find((s) => s.phone === clean);
+      const user: AuthUser = found
+        ? { ...found }
+        : {
+            id: `stu-mock-${clean}`,
+            name: body.name || "Student",
+            phone: clean,
+            role: "STUDENT",
+            roles: ["STUDENT"],
+          };
+      return Promise.resolve<AuthResponse>({
+        token: `mock-token-${user.id}`,
+        accessToken: `mock-token-${user.id}`,
+        user,
+      });
+    }
+    return request<AuthResponse>("/api/auth/verify-otp", {
       method: "POST",
       body: JSON.stringify(body),
-    }),
+    });
+  },
   exchangeSsoCode: (code: string) =>
     request<AuthResponse>(
       "/api/auth/sso/exchange",

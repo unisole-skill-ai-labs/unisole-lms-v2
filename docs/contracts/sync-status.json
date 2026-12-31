@@ -1,11 +1,11 @@
 {
-  "backendRepo": "TBD (e.g. unisole-skill-ai-labs/<existing-backend-repo>)",
+  "backendRepo": "unisole-skill-ai-labs/unisole-engine",
   "branch": "main",
-  "commitSha": "uninitialized",
-  "syncedAt": null,
+  "commitSha": "a4698dcdb9158583b6ddf2fb621f4fa7272e7bf0",
+  "syncedAt": "2026-12-31T12:22:47Z",
   "files": {
-    "openapi": "docs/contracts/openapi.yaml",
+    "openapi": "docs/contracts/openapi.yaml (missing in unisole-engine)",
     "summary": "docs/contracts/backend-summary.md"
   },
-  "status": "pending-first-sync"
+  "status": "partial-sync"
 }

@@ -9,11 +9,13 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
+import { DevEnvBanner } from "@/components/layout/DevEnvBanner";
 import { LmsStoreProvider, useLmsStore } from "@/data/mockDb";
 import { homePathForPersona } from "@/lib/v2Mappers";
 import type { PersonaRole } from "@/types/lms";
 import { AdminLoginScreen } from "@/pages/auth/AdminLoginScreen";
 import { LoginScreen } from "@/pages/auth/LoginScreen";
+import { MentorLoginScreen } from "@/pages/auth/MentorLoginScreen";
 import { SsoCallbackScreen } from "@/pages/auth/SsoCallbackScreen";
 import { AdminDashboardScreen } from "@/pages/admin/AdminDashboardScreen";
 import { ChangePasswordScreen } from "@/pages/profile/ChangePasswordScreen";
@@ -122,8 +124,7 @@ const RoleRoute: React.FC<{
   allowed: PersonaRole[];
   children: React.ReactElement;
 }> = ({ allowed, children }) => {
-  const { isMockMode, persona, masqueradeStudentId } = useLmsStore();
-  if (isMockMode) return children;
+  const { persona, masqueradeStudentId } = useLmsStore();
   const effectiveRole: PersonaRole = masqueradeStudentId ? "student" : persona;
   if (!allowed.includes(effectiveRole)) {
     return <Navigate to={homePathForPersona(effectiveRole)} replace />;
@@ -148,11 +149,15 @@ const UnauthRedirect: React.FC = () => {
     return <Navigate to={lastLogoutTarget} replace />;
   }
 
-  const isStaffPath =
+  const isAdminPath =
     location.pathname.startsWith("/admin") ||
-    location.pathname.startsWith("/mentors") ||
-    location.pathname.startsWith("/batches");
-  const targetLogin = isStaffPath ? "/admin/login" : "/login";
+    location.pathname.startsWith("/mentors");
+  const isMentorPath = location.pathname.startsWith("/batches");
+  const targetLogin = isAdminPath
+    ? "/admin/login"
+    : isMentorPath
+    ? "/mentor/login"
+    : "/login";
   const redirect = `?redirect=${encodeURIComponent(location.pathname + location.search)}`;
   return <Navigate to={`${targetLogin}${redirect}`} replace />;
 };
@@ -205,7 +210,7 @@ const AppRoutes: React.FC = () => {
     );
   }
 
-  if (!isMockMode && !authUser) {
+  if (!authUser) {
     return (
       <Routes>
         <Route
@@ -228,6 +233,16 @@ const AppRoutes: React.FC = () => {
             />
           }
         />
+        <Route
+          path="/mentor/login"
+          element={
+            <MentorLoginScreen
+              onSuccess={(user, token, refreshToken) =>
+                finishLogin(user, token, refreshToken, "staff")
+              }
+            />
+          }
+        />
         <Route path="/sso" element={<SsoCallbackScreen />} />
         <Route path="*" element={<UnauthRedirect />} />
       </Routes>
@@ -241,6 +256,7 @@ const AppRoutes: React.FC = () => {
     <Routes>
       <Route path="/login" element={<Navigate to={roleHome} replace />} />
       <Route path="/admin/login" element={<Navigate to={roleHome} replace />} />
+      <Route path="/mentor/login" element={<Navigate to={roleHome} replace />} />
 
       <Route element={<AppShell />}>
         {/* Admin Dashboard (Admin only) */}
@@ -349,6 +365,7 @@ const AppRoutes: React.FC = () => {
 export const App: React.FC = () => (
   <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
     <LmsStoreProvider>
+      {import.meta.env.DEV && <DevEnvBanner />}
       <AppRoutes />
     </LmsStoreProvider>
   </BrowserRouter>

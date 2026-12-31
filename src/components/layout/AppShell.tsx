@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
   ClipboardCheck,
@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import { useLmsStore } from "@/data/mockDb";
 import { isSupervisorUser } from "@/lib/v2Mappers";
-import type { PersonaRole } from "@/types/lms";
 
 interface NavItem {
   to: string;
@@ -32,7 +31,6 @@ interface NavItem {
 export const AppShell: React.FC = () => {
   const {
     persona,
-    setPersona,
     masqueradeStudentId,
     exitMasquerade,
     students,
@@ -49,6 +47,7 @@ export const AppShell: React.FC = () => {
     refreshLiveData,
   } = useLmsStore();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -75,21 +74,12 @@ export const AppShell: React.FC = () => {
     ? students.find((s) => s.id === masqueradeStudentId)
     : null;
   const currentStudent = students.find((s) => s.id === activeStudentId) || students[0];
-  const currentMentor = mentors.find((m) => m.id === activeMentorId) || mentors[0];
+  const currentMentor =
+    (authUser?.id ? mentors.find((m) => m.id === authUser.id) : undefined) ||
+    mentors.find((m) => m.id === activeMentorId) ||
+    mentors[0];
 
   const isSupervisor = !isMockMode && persona === "mentor" && isSupervisorUser(authUser);
-
-  const handleRoleSwitch = (role: PersonaRole) => {
-    if (masqueradeStudentId && role !== "student") {
-      exitMasquerade();
-    }
-    setPersona(role);
-    setMobileNavOpen(false);
-    setProfileMenuOpen(false);
-    if (role === "admin") navigate("/");
-    if (role === "mentor") navigate("/batches");
-    if (role === "student") navigate("/student");
-  };
 
   const handleLogout = () => {
     const target = logout();
@@ -104,7 +94,17 @@ export const AppShell: React.FC = () => {
     { to: "/batches", label: "Batches", icon: <Layers className="h-4 w-4" /> },
   ];
 
-  const activeMentorBatchId = batches[0]?.id;
+  const mentorBatches =
+    isMockMode && persona === "mentor" && authUser?.id
+      ? batches.filter((b) => b.mentorId === authUser.id)
+      : batches;
+  const routeBatchMatch = location.pathname.match(/^\/batches\/([^/]+)/);
+  const routeBatchId =
+    routeBatchMatch && routeBatchMatch[1] !== "new" ? routeBatchMatch[1] : undefined;
+  const activeMentorBatchId =
+    (routeBatchId && mentorBatches.some((b) => b.id === routeBatchId)
+      ? routeBatchId
+      : undefined) || mentorBatches[0]?.id;
   const mentorNav: NavItem[] = [
     { to: "/batches", label: "My Batches", icon: <Layers className="h-4 w-4" />, end: true },
     ...(activeMentorBatchId
@@ -132,9 +132,7 @@ export const AppShell: React.FC = () => {
 
   const navItems = persona === "admin" ? adminNav : persona === "mentor" ? mentorNav : studentNav;
 
-  const portalLabel = isMockMode
-    ? "Local Frontend Preview"
-    : isSupervisor
+  const portalLabel = isSupervisor
     ? "Supervisor Portal"
     : `${persona.charAt(0).toUpperCase() + persona.slice(1)} Portal`;
 
@@ -201,30 +199,6 @@ export const AppShell: React.FC = () => {
           </button>
         )}
       </div>
-
-      {isMockMode && (
-        <div className="border-b border-slate-100 p-3">
-          <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-            Preview Role
-          </p>
-          <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
-            {(["admin", "mentor", "student"] as PersonaRole[]).map((role) => (
-              <button
-                key={role}
-                type="button"
-                onClick={() => handleRoleSwitch(role)}
-                className={`rounded-md px-2 py-1.5 text-xs font-medium capitalize transition-colors ${
-                  persona === role
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {role}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       <nav aria-label="Main navigation" className="flex-1 space-y-1 p-3 overflow-y-auto">
         {navItems.map((item) => (
