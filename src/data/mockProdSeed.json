@@ -10,7 +10,9 @@
       "studentRating": 4.8,
       "aiRating": 4.7,
       "attendanceRate": 95,
-      "joinedAt": "2026-01-10"
+      "joinedAt": "2026-01-10",
+      "isOnline": true,
+      "lastSeenAt": "2026-12-31T14:40:00.000Z"
     },
     {
       "id": "usr_4bcf71c521db971d",
@@ -22,7 +24,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T11:15:00.000Z"
     },
     {
       "id": "usr_555cf19b2d6c1dfb",
@@ -34,7 +38,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T12:15:00.000Z"
     },
     {
       "id": "usr_bb1c286985bead33",
@@ -46,7 +52,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": true,
+      "lastSeenAt": "2026-12-31T13:15:00.000Z"
     },
     {
       "id": "usr_a65131e3f260da66",
@@ -58,7 +66,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T14:15:00.000Z"
     },
     {
       "id": "usr_46391b7a5e7c8661",
@@ -70,7 +80,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T10:15:00.000Z"
     },
     {
       "id": "usr_7d4ebab45966b563",
@@ -82,7 +94,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": true,
+      "lastSeenAt": "2026-12-31T11:15:00.000Z"
     },
     {
       "id": "usr_f609a04989d79ad5",
@@ -94,7 +108,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T12:15:00.000Z"
     },
     {
       "id": "usr_858c6c10717b74c5",
@@ -106,7 +122,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T13:15:00.000Z"
     },
     {
       "id": "usr_8bd57dbdc2498561",
@@ -118,7 +136,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": true,
+      "lastSeenAt": "2026-12-31T14:15:00.000Z"
     },
     {
       "id": "usr_a91d396d94fffcd9",
@@ -130,7 +150,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T10:15:00.000Z"
     },
     {
       "id": "usr_21a07e43ce2035ae",
@@ -142,7 +164,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T11:15:00.000Z"
     },
     {
       "id": "usr_99e869bcfdf921f0",
@@ -154,7 +178,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-12-31"
+      "joinedAt": "2026-12-31",
+      "isOnline": true,
+      "lastSeenAt": "2026-12-31T12:15:00.000Z"
     },
     {
       "id": "usr_835",
@@ -166,7 +192,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-10-14"
+      "joinedAt": "2026-10-14",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T13:15:00.000Z"
     },
     {
       "id": "usr_836",
@@ -178,7 +206,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-10-14"
+      "joinedAt": "2026-10-14",
+      "isOnline": false,
+      "lastSeenAt": "2026-12-31T14:15:00.000Z"
     },
     {
       "id": "usr_staff_1788448690776_l3bky",
@@ -190,7 +220,9 @@
       "studentRating": 4.5,
       "aiRating": 4.4,
       "attendanceRate": 92,
-      "joinedAt": "2026-09-03"
+      "joinedAt": "2026-09-03",
+      "isOnline": true,
+      "lastSeenAt": "2026-12-31T10:15:00.000Z"
     }
   ],
   "batches": [
@@ -206,7 +238,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 65
+      "completionAvg": 65,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_57cbbab46fbce502e6c214b7",
@@ -220,7 +253,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 72
+      "completionAvg": 72,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_55ff9cfe13c1a4caf298c3ad",
@@ -234,7 +268,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 79
+      "completionAvg": 79,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_821ad7a0984602b6159b374e",
@@ -248,7 +283,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 86
+      "completionAvg": 86,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_e28f472238824b35d0c31dba",
@@ -262,7 +298,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 93
+      "completionAvg": 93,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_6ffac72f6f5b71def2d9c0ee",
@@ -276,7 +313,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 70
+      "completionAvg": 70,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_65f335e0df2a1f8852f5ff9f",
@@ -290,7 +328,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 77
+      "completionAvg": 77,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_58a4577130f15b9681f27488",
@@ -304,7 +343,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 84
+      "completionAvg": 84,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_9a18904ad55513ed619c7c82",
@@ -318,7 +358,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 91
+      "completionAvg": 91,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_7ecec6c9e3c1612bfb69c11f",
@@ -332,7 +373,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 68
+      "completionAvg": 68,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_34a6fc6429c2837acfc44d99",
@@ -346,7 +388,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 75
+      "completionAvg": 75,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_37e30d6c5927832db5e98e8b",
@@ -360,7 +403,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 82
+      "completionAvg": 82,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_d24c82993663bd6e0072bec3",
@@ -374,7 +418,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 89
+      "completionAvg": 89,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_819d129f0a8a341044cee05c",
@@ -388,7 +433,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 66
+      "completionAvg": 66,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_74d1df45b1ae49becdadf3d6",
@@ -402,7 +448,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 73
+      "completionAvg": 73,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_b2391dc8d59dff713e878a11",
@@ -416,7 +463,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 80
+      "completionAvg": 80,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_e45fe7513a7d68457d411c4e",
@@ -430,7 +478,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 87
+      "completionAvg": 87,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_0e6948bc964d9922c7950d7c",
@@ -444,7 +493,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 94
+      "completionAvg": 94,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_4a1a233b1e47af1d8df7d062",
@@ -458,7 +508,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 71
+      "completionAvg": 71,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_92dc59bab121aa9027e7a914",
@@ -472,7 +523,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 78
+      "completionAvg": 78,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_fdd16f926b1284efdd5b67d5",
@@ -486,7 +538,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 85
+      "completionAvg": 85,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_aa26f3b8ace0d54740f23142",
@@ -500,7 +553,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 92
+      "completionAvg": 92,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_56288764f21f3e93c41b2853",
@@ -514,7 +568,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 69
+      "completionAvg": 69,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_18a37315060370323d9b1674",
@@ -528,7 +583,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 76
+      "completionAvg": 76,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_214061dae7c1f83b4ab21bad",
@@ -542,7 +598,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 83
+      "completionAvg": 83,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_508f856324c1c07b739f0ef4",
@@ -556,7 +613,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 90
+      "completionAvg": 90,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_f4d19bfae41d00740e107da3",
@@ -570,7 +628,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 67
+      "completionAvg": 67,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_471be06bbdd2a0848138ca83",
@@ -584,7 +643,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 74
+      "completionAvg": 74,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_2b0271fddaa974a1bf4f1a7c",
@@ -598,7 +658,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 81
+      "completionAvg": 81,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_6266d9e37d671a8c7236e4e5",
@@ -612,7 +673,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 88
+      "completionAvg": 88,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_6a172f2341acbdd5d2732648",
@@ -626,7 +688,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 65
+      "completionAvg": 65,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_4b4a165fc461a5098a362317",
@@ -640,7 +703,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 72
+      "completionAvg": 72,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_7db25b34730a4b4615e4c4a3",
@@ -654,7 +718,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 79
+      "completionAvg": 79,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_3fa7f5d18ab0ba3a52947d8a",
@@ -668,7 +733,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 86
+      "completionAvg": 86,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_688bb5c507ad4908347207bb",
@@ -682,7 +748,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 93
+      "completionAvg": 93,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_6173d21634296398ddd4297a",
@@ -696,7 +763,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 70
+      "completionAvg": 70,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_3f19555958c5686a2e394fd1",
@@ -710,7 +778,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 78,
-      "completionAvg": 77
+      "completionAvg": 77,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_af7796077c9030577ee717c4",
@@ -724,7 +793,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 83,
-      "completionAvg": 84
+      "completionAvg": 84,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_74de276f48ab635cf92a971f",
@@ -738,7 +808,8 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 88,
-      "completionAvg": 91
+      "completionAvg": 91,
+      "targetLogbookHours": 120
     },
     {
       "id": "batch_98ff184eebdac2664e7113c4",
@@ -752,10 +823,29 @@
       "schedule": "Mon–Fri · 6:00 PM IST",
       "capacity": 65,
       "attendanceAvg": 93,
-      "completionAvg": 68
+      "completionAvg": 68,
+      "targetLogbookHours": 120
     }
   ],
   "students": [
+    {
+      "id": "stu-mock-1",
+      "name": "Aarav Sharma",
+      "email": "aarav.sharma@unisole.test",
+      "phone": "9999999999",
+      "rollNumber": "UNI-2026-0099",
+      "collegeName": "GDC Dharamshala",
+      "batchId": "batch_3fa7f5d18ab0ba3a52947d8a",
+      "telegramVerified": true,
+      "telegramHandle": "@aarav_sharma",
+      "attendanceRate": 88,
+      "assignmentCompletion": 67,
+      "assignmentScoreAvg": 86,
+      "logbookHours": 14,
+      "status": "active",
+      "joinedAt": "2026-11-15",
+      "telegramLinkedAt": "2026-11-20T09:30:00.000Z"
+    },
     {
       "id": "usr_1744",
       "name": "Nikhil Sharma",

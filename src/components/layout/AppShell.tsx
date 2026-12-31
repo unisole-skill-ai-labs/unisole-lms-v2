@@ -1,7 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  Bell,
   BookOpen,
+  CheckCheck,
   ClipboardCheck,
   Eye,
   GraduationCap,
@@ -15,15 +18,19 @@ import {
   RefreshCw,
   ShieldCheck,
   UserCheck,
-  Users,
   X,
 } from "lucide-react";
 import { useLmsStore } from "@/data/mockDb";
 import { isSupervisorUser } from "@/lib/v2Mappers";
+import { PageTransition, smoothEase } from "@/components/ui/Motion";
+import { ChunkErrorBoundary } from "@/components/common/ChunkErrorBoundary";
+import { PageSkeletonFallback } from "@/components/common/PageSkeletonFallback";
+import { prefetchHandlers } from "@/utils/routePrefetch";
 
 interface NavItem {
   to: string;
   label: string;
+  shortLabel?: string;
   icon: React.ReactNode;
   end?: boolean;
 }
@@ -36,6 +43,10 @@ export const AppShell: React.FC = () => {
     students,
     mentors,
     batches,
+    broadcasts,
+    messages,
+    markBroadcastRead,
+    markThreadRead,
     activeMentorId,
     activeStudentId,
     isMockMode,
@@ -50,7 +61,10 @@ export const AppShell: React.FC = () => {
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const notifMenuRef = useRef<HTMLDivElement>(null);
+  const drawerTouchStartX = useRef<number | null>(null);
 
   useEffect(() => {
     if (!profileMenuOpen) return;
@@ -70,16 +84,113 @@ export const AppShell: React.FC = () => {
     };
   }, [profileMenuOpen]);
 
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (notifMenuRef.current && !notifMenuRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setNotifOpen(false);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [notifOpen]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileNavOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    document.body.style.overflow = "hidden";
+    if (scrollbarWidth > 0) document.body.style.paddingRight = `${scrollbarWidth}px`;
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = "";
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [mobileNavOpen]);
+
   const masqueradeStudent = masqueradeStudentId
     ? students.find((s) => s.id === masqueradeStudentId)
     : null;
-  const currentStudent = students.find((s) => s.id === activeStudentId) || students[0];
+  const currentStudent = students.find((s) => s.id === activeStudentId);
   const currentMentor =
     (authUser?.id ? mentors.find((m) => m.id === authUser.id) : undefined) ||
     mentors.find((m) => m.id === activeMentorId) ||
     mentors[0];
 
   const isSupervisor = !isMockMode && persona === "mentor" && isSupervisorUser(authUser);
+
+  const studentNotifications = useMemo(() => {
+    if (persona !== "student" || !currentStudent?.batchId) return [];
+    const announcementItems = broadcasts
+      .filter((b) => b.batchId === currentStudent.batchId)
+      .slice(0, 5)
+      .map((b) => ({
+        id: b.id,
+        kind: "announcement" as const,
+        title: b.title,
+        subtitle: `${b.sentAt} · ${b.sentBy}`,
+        isUnread: !(b.readReceipts || []).some((r) => r.studentId === currentStudent.id),
+        to: `/student/announcements/${b.id}`,
+      }));
+
+    const mentorMsgItems = messages
+      .filter(
+        (m) =>
+          m.batchId === currentStudent.batchId &&
+          m.studentId === currentStudent.id &&
+          m.senderRole === "mentor" &&
+          (m.channel || "mentor") === "mentor"
+      )
+      .sort((a, b) => (b.sentAtIso || "").localeCompare(a.sentAtIso || ""))
+      .slice(0, 5)
+      .map((m) => ({
+        id: m.id,
+        kind: "mentor" as const,
+        title: `${m.senderName}: ${m.text}`,
+        subtitle: m.sentAt,
+        isUnread: m.status !== "read",
+        to: "/student/chat",
+      }));
+
+    return [...mentorMsgItems, ...announcementItems].slice(0, 8);
+  }, [persona, currentStudent?.batchId, currentStudent?.id, broadcasts, messages]);
+
+  const unreadCount = useMemo(
+    () => studentNotifications.filter((n) => n.isUnread).length,
+    [studentNotifications]
+  );
+
+  const markNoticeRead = (notice: { id: string; kind: "announcement" | "mentor" }) => {
+    if (!currentStudent) return;
+    if (notice.kind === "announcement") {
+      markBroadcastRead(notice.id, currentStudent.id);
+    } else if (currentStudent.batchId) {
+      markThreadRead(currentStudent.batchId, currentStudent.id, "student");
+    }
+  };
+
+  const markAllNoticesRead = () => {
+    if (!currentStudent) return;
+    for (const n of studentNotifications) {
+      if (n.isUnread && n.kind === "announcement") {
+        markBroadcastRead(n.id, currentStudent.id);
+      }
+    }
+    if (currentStudent.batchId) {
+      markThreadRead(currentStudent.batchId, currentStudent.id, "student");
+    }
+  };
 
   const handleLogout = () => {
     const target = logout();
@@ -89,9 +200,9 @@ export const AppShell: React.FC = () => {
   };
 
   const adminNav: NavItem[] = [
-    { to: "/", label: "Admin Dashboard", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-    { to: "/mentors", label: "Mentor Management", icon: <UserCheck className="h-4 w-4" /> },
-    { to: "/batches", label: "Batches", icon: <Layers className="h-4 w-4" /> },
+    { to: "/", label: "Admin Dashboard", shortLabel: "Home", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
+    { to: "/mentors", label: "Mentor Management", shortLabel: "Mentors", icon: <UserCheck className="h-4 w-4" /> },
+    { to: "/batches", label: "Batches", shortLabel: "Batches", icon: <Layers className="h-4 w-4" /> },
   ];
 
   const mentorBatches =
@@ -106,31 +217,41 @@ export const AppShell: React.FC = () => {
       ? routeBatchId
       : undefined) || mentorBatches[0]?.id;
   const mentorNav: NavItem[] = [
-    { to: "/batches", label: "My Batches", icon: <Layers className="h-4 w-4" />, end: true },
+    { to: "/batches", label: "My Batches", shortLabel: "Batches", icon: <Layers className="h-4 w-4" />, end: true },
     ...(activeMentorBatchId
       ? [
-          { to: `/batches/${activeMentorBatchId}/lectures`, label: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
-          { to: `/batches/${activeMentorBatchId}/assignments`, label: "Assignments", icon: <ClipboardCheck className="h-4 w-4" /> },
-          { to: `/batches/${activeMentorBatchId}/logbooks`, label: "Logbooks", icon: <GraduationCap className="h-4 w-4" /> },
-          { to: `/batches/${activeMentorBatchId}/inbox`, label: "Inbox", icon: <MessageSquare className="h-4 w-4" /> },
-          { to: `/batches/${activeMentorBatchId}/broadcasts`, label: "Broadcasts", icon: <Radio className="h-4 w-4" /> },
+          { to: `/batches/${activeMentorBatchId}/lectures`, label: "Lectures", shortLabel: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
+          { to: `/batches/${activeMentorBatchId}/assignments`, label: "Assignments", shortLabel: "Tasks", icon: <ClipboardCheck className="h-4 w-4" /> },
+          { to: `/batches/${activeMentorBatchId}/logbooks`, label: "Logbooks", shortLabel: "Logbook", icon: <GraduationCap className="h-4 w-4" /> },
+          { to: `/batches/${activeMentorBatchId}/inbox`, label: "Inbox", shortLabel: "Inbox", icon: <MessageSquare className="h-4 w-4" /> },
+          { to: `/batches/${activeMentorBatchId}/broadcasts`, label: "Broadcasts", shortLabel: "Alerts", icon: <Radio className="h-4 w-4" /> },
         ]
       : []),
   ];
 
   const studentNav: NavItem[] = [
-    { to: "/student", label: "Student Dashboard", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
-    { to: "/student/lectures", label: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
-    { to: "/student/materials", label: "Study Material", icon: <Layers className="h-4 w-4" /> },
-    { to: "/student/assignments", label: "Assignments", icon: <ClipboardCheck className="h-4 w-4" /> },
-    { to: "/student/logbook", label: "Logbook", icon: <GraduationCap className="h-4 w-4" /> },
-    { to: "/student/performance", label: "Performance", icon: <Users className="h-4 w-4" /> },
-    { to: "/student/chat", label: "Mentor Chat", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: "/student/announcements", label: "Announcements", icon: <Radio className="h-4 w-4" /> },
-    { to: "/student/profile", label: "Profile & Telegram", icon: <ShieldCheck className="h-4 w-4" /> },
+    { to: "/student", label: "Student Dashboard", shortLabel: "Home", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
+    { to: "/student/lectures", label: "Lectures", shortLabel: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
+    { to: "/student/materials", label: "Study Material", shortLabel: "Material", icon: <Layers className="h-4 w-4" /> },
+    { to: "/student/assignments", label: "Assignments", shortLabel: "Tasks", icon: <ClipboardCheck className="h-4 w-4" /> },
+    { to: "/student/logbook", label: "Logbook", shortLabel: "Logbook", icon: <GraduationCap className="h-4 w-4" /> },
+    { to: "/student/chat", label: "Mentor Chat", shortLabel: "Chat", icon: <MessageSquare className="h-4 w-4" /> },
+    { to: "/student/announcements", label: "Announcements", shortLabel: "Updates", icon: <Radio className="h-4 w-4" /> },
+    { to: "/student/profile", label: "Profile & Telegram", shortLabel: "Profile", icon: <ShieldCheck className="h-4 w-4" /> },
   ];
 
   const navItems = persona === "admin" ? adminNav : persona === "mentor" ? mentorNav : studentNav;
+  const bottomNavItems =
+    persona === "student"
+      ? [
+          studentNav[0], // Home
+          studentNav[1], // Lectures
+          studentNav[3], // Assignments (Tasks)
+          studentNav[4], // Logbook
+          studentNav[5], // Mentor Chat
+        ]
+      : navItems.slice(0, 5);
+  const hideMobileBottomNav = /^\/student\/lectures\/[^/]+$/.test(location.pathname);
 
   const portalLabel = isSupervisor
     ? "Supervisor Portal"
@@ -154,10 +275,10 @@ export const AppShell: React.FC = () => {
       : "";
 
   const activeUserSubtitle =
-    !isMockMode && authUser && !masqueradeStudent
-      ? persona === "student" && String(authUser.role || "").toUpperCase() !== "STUDENT"
-        ? "Student View"
-        : isSupervisor
+    persona === "student"
+      ? ""
+      : !isMockMode && authUser && !masqueradeStudent
+      ? isSupervisor
         ? "Supervisor"
         : String(authUser.role || persona)
             .replace(/_/g, " ")
@@ -165,16 +286,17 @@ export const AppShell: React.FC = () => {
             .replace(/\b\w/g, (c) => c.toUpperCase())
       : `${persona.charAt(0).toUpperCase() + persona.slice(1)} View`;
 
-  const initials = activeUserLabel
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() || "")
-    .join("") || "U";
+  const initials =
+    activeUserLabel
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() || "")
+      .join("") || "U";
 
-  const sidebarBody = (onNavigate?: () => void) => (
+  const sidebarBody = (layoutGroup: string, onNavigate?: () => void) => (
     <>
-      <div className="flex h-16 items-center justify-between gap-2.5 border-b border-slate-200 px-5 shrink-0">
+      <div className="flex h-14 items-center justify-between gap-2.5 border-b border-slate-200/80 px-5 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src="https://res.cloudinary.com/hehmsemf/image/upload/f_auto,q_auto,w_64/v1785299421/Unisole_logo_new_mhqbma.png"
@@ -183,7 +305,7 @@ export const AppShell: React.FC = () => {
           />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold tracking-tight text-slate-900">
-              Unisole LMS v2
+              Unisole LMS
             </p>
             <p className="truncate text-[11px] text-slate-500">{portalLabel}</p>
           </div>
@@ -207,47 +329,86 @@ export const AppShell: React.FC = () => {
             to={item.to}
             end={item.end}
             onClick={onNavigate}
-            className={({ isActive }) =>
-              `flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-                isActive
-                  ? "bg-indigo-50 text-indigo-700"
-                  : "text-slate-600 md:hover:bg-slate-100 hover:text-slate-900"
-              }`
-            }
+            {...prefetchHandlers(item.to)}
+            className="relative block rounded-xl outline-none"
           >
-            {item.icon}
-            <span className="truncate">{item.label}</span>
+            {({ isActive }) => (
+              <div
+                className={`relative flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                  isActive
+                    ? "text-indigo-700"
+                    : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900"
+                }`}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId={layoutGroup}
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 rounded-xl bg-indigo-50 border border-indigo-100/90 shadow-sm"
+                  />
+                )}
+                <span className="relative z-10 flex items-center gap-2.5 min-w-0">
+                  <span className={isActive ? "text-indigo-600" : "text-slate-500"}>
+                    {item.icon}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </span>
+              </div>
+            )}
           </NavLink>
         ))}
       </nav>
     </>
   );
 
+  const homePath = persona === "admin" ? "/" : persona === "mentor" ? "/batches" : "/student";
+
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col border-r border-slate-200 bg-white shrink-0 sticky top-0 h-screen">
-        {sidebarBody()}
+      <aside className="hidden md:flex md:w-64 md:flex-col border-r border-slate-200/80 bg-white shrink-0 sticky top-0 h-screen">
+        {sidebarBody("desktopActiveNav")}
       </aside>
 
-      {/* Mobile Drawer */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"
-            onClick={() => setMobileNavOpen(false)}
-            aria-hidden="true"
-          />
-          <aside className="relative z-10 flex w-72 max-w-[82vw] flex-col bg-white shadow-2xl h-full">
-            {sidebarBody(() => setMobileNavOpen(false))}
-          </aside>
-        </div>
-      )}
+      {/* Animated Mobile Slide-Over Drawer (with swipe-left to close) */}
+      <AnimatePresence>
+        {mobileNavOpen && (
+          <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="fixed inset-0 bg-slate-900/45 backdrop-blur-[2px]"
+              onClick={() => setMobileNavOpen(false)}
+              aria-hidden="true"
+            />
+            <motion.aside
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ type: "spring", stiffness: 380, damping: 36 }}
+              onTouchStart={(e) => {
+                drawerTouchStartX.current = e.touches[0]?.clientX ?? null;
+              }}
+              onTouchEnd={(e) => {
+                if (drawerTouchStartX.current === null) return;
+                const delta = (e.changedTouches[0]?.clientX ?? 0) - drawerTouchStartX.current;
+                drawerTouchStartX.current = null;
+                if (delta < -60) setMobileNavOpen(false);
+              }}
+              className="relative z-10 flex w-72 max-w-[84vw] flex-col bg-white shadow-2xl h-[100dvh]"
+            >
+              {sidebarBody("mobileActiveNav", () => setMobileNavOpen(false))}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
-      {/* Main Content Area (no cluttered top breadcrumb/Live API bar) */}
+      {/* Main Content Area */}
       <div className="flex flex-1 flex-col min-w-0">
         {masqueradeStudent && (
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-amber-500 px-4 py-2 text-xs font-medium text-white shadow-sm">
+          <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-amber-500 px-4 py-2 text-xs font-medium text-white shadow-sm">
             <div className="flex items-center gap-2 min-w-0">
               <Eye className="h-4 w-4 shrink-0" />
               <span className="truncate">
@@ -276,7 +437,7 @@ export const AppShell: React.FC = () => {
         {apiError && (
           <div
             role="alert"
-            className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 sm:px-6"
+            className="no-print flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700 sm:px-6"
           >
             <span>{apiError}</span>
             <button
@@ -290,9 +451,9 @@ export const AppShell: React.FC = () => {
           </div>
         )}
 
-        <main className="relative flex-1 px-4 pb-6 pt-4 sm:px-6 sm:pb-8 sm:pt-5 lg:px-8 max-w-7xl w-full mx-auto min-w-0">
-          {/* Minimal Floating Top Controls (Mobile hamburger left, Profile menu right — no header bar or border line) */}
-          <div className="flex items-center justify-between md:justify-end mb-3">
+        {/* Sticky Frosted Glass Header */}
+        <header className="glass-bar no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
@@ -301,103 +462,314 @@ export const AppShell: React.FC = () => {
             >
               <Menu className="h-4 w-4" />
             </button>
+            <p className="truncate text-xs font-medium text-slate-500 md:hidden">
+              {portalLabel}
+            </p>
+          </div>
 
-            <div className="relative z-30" ref={profileMenuRef}>
+          <div className="flex items-center gap-2 shrink-0">
+            {persona === "student" && (
+              <div className="relative" ref={notifMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifOpen((v) => !v);
+                    setProfileMenuOpen(false);
+                  }}
+                  aria-label="Notifications"
+                  aria-expanded={notifOpen}
+                  className="relative flex h-9 w-9 items-center justify-center rounded-full border border-slate-200/80 bg-white text-slate-600 shadow-sm transition-colors hover:bg-slate-50 hover:text-slate-900"
+                >
+                  <Bell className="h-4 w-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-indigo-600 ring-2 ring-white" />
+                  )}
+                </button>
+
+                <AnimatePresence>
+                  {notifOpen && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                      transition={{ duration: 0.16, ease: smoothEase }}
+                      className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-2xl border border-slate-200 bg-white shadow-xl z-40 overflow-hidden"
+                    >
+                      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                        <p className="text-xs font-semibold text-slate-900">
+                          Notifications
+                          {unreadCount > 0 && (
+                            <span className="ml-1.5 rounded-full bg-indigo-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-indigo-700">
+                              {unreadCount}
+                            </span>
+                          )}
+                        </p>
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={markAllNoticesRead}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+                          >
+                            <CheckCheck className="h-3.5 w-3.5" />
+                            Mark all read
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                        {studentNotifications.length === 0 ? (
+                          <p className="px-4 py-8 text-center text-xs text-slate-500">
+                            You&apos;re all caught up — no notifications yet.
+                          </p>
+                        ) : (
+                          studentNotifications.map((notice) => {
+                            const isUnread = notice.isUnread;
+                            const isMentor = notice.kind === "mentor";
+                            return (
+                              <button
+                                key={`${notice.kind}:${notice.id}`}
+                                type="button"
+                                onClick={() => {
+                                  markNoticeRead(notice);
+                                  setNotifOpen(false);
+                                  navigate(notice.to);
+                                }}
+                                className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-slate-50 ${
+                                  isUnread ? "bg-indigo-50/40" : ""
+                                }`}
+                              >
+                                <div
+                                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                                    isMentor
+                                      ? "bg-violet-50 text-violet-600"
+                                      : "bg-amber-50 text-amber-600"
+                                  }`}
+                                >
+                                  {isMentor ? (
+                                    <MessageSquare className="h-3.5 w-3.5" />
+                                  ) : (
+                                    <Radio className="h-3.5 w-3.5" />
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <span
+                                      className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                                        isMentor
+                                          ? "bg-violet-100 text-violet-700"
+                                          : "bg-amber-100 text-amber-700"
+                                      }`}
+                                    >
+                                      {isMentor ? "Mentor" : "Announcement"}
+                                    </span>
+                                    {isUnread && (
+                                      <span className="h-1.5 w-1.5 rounded-full bg-indigo-600" />
+                                    )}
+                                  </div>
+                                  <p className="mt-1 truncate text-xs font-semibold text-slate-900">
+                                    {notice.title}
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] text-slate-500">
+                                    {notice.subtitle}
+                                  </p>
+                                </div>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-100 bg-slate-50/60">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotifOpen(false);
+                            navigate("/student/chat");
+                          }}
+                          className="py-2 text-center text-[11px] font-semibold text-violet-600 hover:bg-slate-100/80"
+                        >
+                          Mentor Chat
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNotifOpen(false);
+                            navigate("/student/announcements");
+                          }}
+                          className="py-2 text-center text-[11px] font-semibold text-indigo-600 hover:bg-slate-100/80"
+                        >
+                          Announcements
+                        </button>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
+            <div className="relative" ref={profileMenuRef}>
               <button
                 type="button"
-                onClick={() => setProfileMenuOpen((v) => !v)}
+                onClick={() => {
+                  setProfileMenuOpen((v) => !v);
+                  setNotifOpen(false);
+                }}
                 aria-label="Open profile menu"
                 aria-haspopup="menu"
                 aria-expanded={profileMenuOpen}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white shadow-sm ring-2 ring-white hover:bg-slate-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white shadow-sm ring-2 ring-white hover:bg-slate-800 transition-colors"
               >
                 {initials}
               </button>
 
-              {profileMenuOpen && (
-                <div
-                  role="menu"
-                  className="absolute right-0 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl z-40"
-                >
-                  <div className="px-3 py-2.5 border-b border-slate-100">
-                    <p className="truncate text-sm font-semibold text-slate-900">
-                      {activeUserLabel}
-                    </p>
-                    <p className="truncate text-xs text-slate-500">{activeUserSubtitle}</p>
-                    {activeUserEmail && (
-                      <p className="mt-0.5 truncate text-[11px] text-slate-400">
-                        {activeUserEmail}
+              <AnimatePresence>
+                {profileMenuOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                    transition={{ duration: 0.16, ease: smoothEase }}
+                    role="menu"
+                    className="absolute right-0 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl z-40"
+                  >
+                    <div className="px-3 py-2.5 border-b border-slate-100">
+                      <p className="truncate text-sm font-semibold text-slate-900">
+                        {activeUserLabel}
                       </p>
-                    )}
-                  </div>
-
-                  <div className="py-1">
-                    {persona === "student" ? (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setProfileMenuOpen(false);
-                          navigate("/student/profile");
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        <ShieldCheck className="h-3.5 w-3.5 text-slate-500" />
-                        Profile &amp; Telegram
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setProfileMenuOpen(false);
-                          navigate("/profile/password");
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
-                      >
-                        <KeyRound className="h-3.5 w-3.5 text-slate-500" />
-                        Change Password
-                      </button>
-                    )}
-
-                    {!isMockMode && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        disabled={dataLoading}
-                        onClick={() => {
-                          setProfileMenuOpen(false);
-                          void refreshLiveData();
-                        }}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
-                      >
-                        <RefreshCw className={`h-3.5 w-3.5 text-slate-500 ${dataLoading ? "animate-spin" : ""}`} />
-                        Refresh data
-                      </button>
-                    )}
-                  </div>
-
-                  {authUser && (
-                    <div className="border-t border-slate-100 pt-1">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={handleLogout}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50"
-                      >
-                        <LogOut className="h-3.5 w-3.5" />
-                        Sign out
-                      </button>
+                      {activeUserSubtitle && (
+                        <p className="truncate text-xs text-slate-500">{activeUserSubtitle}</p>
+                      )}
+                      {activeUserEmail && (
+                        <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                          {activeUserEmail}
+                        </p>
+                      )}
                     </div>
-                  )}
-                </div>
-              )}
+
+                    <div className="py-1">
+                      {persona === "student" ? (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setProfileMenuOpen(false);
+                            navigate("/student/profile");
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5 text-slate-500" />
+                          Profile &amp; Telegram
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setProfileMenuOpen(false);
+                            navigate("/profile/password");
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          <KeyRound className="h-3.5 w-3.5 text-slate-500" />
+                          Change Password
+                        </button>
+                      )}
+
+                      {!isMockMode && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          disabled={dataLoading}
+                          onClick={() => {
+                            setProfileMenuOpen(false);
+                            void refreshLiveData();
+                          }}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`h-3.5 w-3.5 text-slate-500 ${dataLoading ? "animate-spin" : ""}`}
+                          />
+                          Refresh data
+                        </button>
+                      )}
+                    </div>
+
+                    {authUser && (
+                      <div className="border-t border-slate-100 pt-1">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={handleLogout}
+                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-600 hover:bg-rose-50"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          Sign out
+                        </button>
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </div>
+        </header>
 
-          <Outlet />
+        <main
+          className={`relative flex-1 px-4 pt-5 sm:px-6 sm:pt-6 lg:px-8 max-w-7xl w-full mx-auto min-w-0 ${
+            hideMobileBottomNav ? "pb-8" : "pb-24 md:pb-10"
+          }`}
+        >
+          <ChunkErrorBoundary homePath={homePath}>
+            <Suspense fallback={<PageSkeletonFallback />}>
+              <PageTransition routeKey={location.pathname}>
+                <Outlet />
+              </PageTransition>
+            </Suspense>
+          </ChunkErrorBoundary>
         </main>
       </div>
+
+      {/* Floating Mobile Bottom Navigation Bar */}
+      {!hideMobileBottomNav && (
+        <nav
+          aria-label="Mobile quick navigation"
+          className="glass-bar no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 border-b-0 md:hidden pb-safe"
+        >
+          <div className="grid grid-cols-5 h-14 px-1">
+            {bottomNavItems.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                {...prefetchHandlers(item.to)}
+                className="relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] text-[10px] font-medium outline-none"
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <motion.span
+                        layoutId="bottomNavGlow"
+                        transition={{ type: "spring", stiffness: 450, damping: 35 }}
+                        className="absolute top-0 h-0.5 w-8 rounded-full bg-indigo-600"
+                      />
+                    )}
+                    <span className={isActive ? "text-indigo-600" : "text-slate-500"}>
+                      {item.icon}
+                    </span>
+                    <span
+                      className={`truncate max-w-full px-1 ${
+                        isActive ? "text-indigo-700 font-semibold" : "text-slate-500"
+                      }`}
+                    >
+                      {item.shortLabel || item.label}
+                    </span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </div>
+        </nav>
+      )}
     </div>
   );
 };

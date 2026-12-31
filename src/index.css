@@ -3,8 +3,155 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  /* Unified soft Indigo focus ring instead of harsh browser outlines */
+  :is(a, button, input, textarea, select, [tabindex]):focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+    border-color: rgba(79, 70, 229, 0.55);
+  }
+
+  /* Custom subtle scrollbars */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.45);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(100, 116, 139, 0.65);
   }
 }
 
+@layer components {
+  .bento-surface {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  .bento-surface-hover:hover {
+    border-color: #c7d2fe;
+    box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(15, 23, 42, 0.04);
+  }
+
+  .glass-bar {
+    background-color: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+  }
+
+  .rich-content {
+    @apply text-sm leading-relaxed text-slate-700 space-y-3;
+  }
+  .rich-content h1,
+  .rich-content h2,
+  .rich-content h3 {
+    @apply font-semibold text-slate-900 tracking-tight;
+  }
+  .rich-content ul,
+  .rich-content ol {
+    @apply pl-5 space-y-1.5;
+  }
+  .rich-content ul {
+    @apply list-disc;
+  }
+  .rich-content ol {
+    @apply list-decimal;
+  }
+  .rich-content a {
+    @apply text-indigo-600 underline decoration-indigo-300 underline-offset-2 hover:text-indigo-700;
+  }
+  .rich-content blockquote {
+    @apply border-l-2 border-indigo-200 pl-3.5 italic text-slate-600;
+  }
+  .rich-content pre {
+    @apply overflow-x-auto rounded-lg bg-slate-900 p-4 font-mono text-xs text-slate-100;
+  }
+  .rich-content code {
+    @apply rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800;
+  }
+  .rich-content pre code {
+    @apply bg-transparent p-0 text-inherit;
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  aside,
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .print-only-modal {
+    position: static !important;
+    inset: auto !important;
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}

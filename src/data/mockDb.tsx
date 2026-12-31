@@ -29,6 +29,7 @@ import {
 import type {
   Assignment,
   AssignmentSubmission,
+  AttendanceRecord,
   Batch,
   Broadcast,
   ChatMessage,
@@ -39,6 +40,7 @@ import type {
   PersonaRole,
   Student,
   StudyMaterial,
+  SubmissionAttachment,
 } from "@/types/lms";
 
 const MASQUERADE_RETURN_KEY = "unisole_masquerade_return";
@@ -351,6 +353,7 @@ interface LmsStoreContextValue {
   logs: DailyLogEntry[];
   messages: ChatMessage[];
   broadcasts: Broadcast[];
+  attendanceRecords: AttendanceRecord[];
   addMentor: (input: { name: string; email: string; phone: string; specialization: string; generateCredentials?: boolean }) => Promise<{ mentor: Mentor; credentials?: MentorCredentials }>;
   generateMentorCredentials: (mentorId: string) => Promise<MentorCredentials>;
   updateMentor: (mentorId: string, patch: Partial<Pick<Mentor, "name" | "email" | "phone" | "specialization" | "status">>) => Promise<Mentor>;
@@ -373,8 +376,15 @@ interface LmsStoreContextValue {
   reviewSubmission: (submissionId: string, status: AssignmentSubmission["status"], marks?: number, revisionNote?: string) => void;
   reviewLogEntry: (logId: string, status: DailyLogEntry["status"], revisionNote?: string) => void;
   sendChatMessage: (batchId: string, studentId: string, senderRole: "mentor" | "admin" | "student", text: string, attachmentLabel?: string, channel?: "mentor" | "admin") => void;
+  markThreadRead: (batchId: string, studentId: string, readerRole: "student" | "mentor" | "admin") => void;
   createBroadcast: (batchId: string, input: { title: string; message: string; channel: Broadcast["channel"] }) => Promise<Broadcast>;
-  submitAssignment: (assignmentId: string, studentId: string, artifactUrl: string) => void;
+  markBroadcastRead: (broadcastId: string, studentId: string) => void;
+  submitAssignment: (
+    assignmentId: string,
+    studentId: string,
+    artifactUrl: string,
+    extras?: { text?: string; extraLinks?: string[]; attachments?: SubmissionAttachment[] }
+  ) => void;
   saveStudentLogEntry: (input: { id?: string; studentId: string; batchId: string; date: string; mode: DailyLogEntry["mode"]; hours: number; summary: string }) => Promise<DailyLogEntry>;
   verifyStudentTelegram: (studentId: string, handle: string) => void;
 }
@@ -426,6 +436,11 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>(
     USE_MOCK_DATA ? (mockMentorContent.broadcasts as Broadcast[]) : INITIAL_BROADCASTS.slice(0, 0)
   );
+  const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>(
+    USE_MOCK_DATA
+      ? ((mockMentorContent as { attendanceRecords?: AttendanceRecord[] }).attendanceRecords || [])
+      : []
+  );
 
   // Keep mock state immediately in sync with Vite HMR JSON edits (no manual refresh needed)
   useEffect(() => {
@@ -440,6 +455,9 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLogs(mockMentorContent.logs as DailyLogEntry[]);
     setMessages(mockMentorContent.messages as ChatMessage[]);
     setBroadcasts(mockMentorContent.broadcasts as Broadcast[]);
+    setAttendanceRecords(
+      (mockMentorContent as { attendanceRecords?: AttendanceRecord[] }).attendanceRecords || []
+    );
   }, []);
 
   useEffect(() => {
@@ -459,6 +477,9 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setLogs(mod.default.logs as DailyLogEntry[]);
       setMessages(mod.default.messages as ChatMessage[]);
       setBroadcasts(mod.default.broadcasts as Broadcast[]);
+      setAttendanceRecords(
+        (mod.default as { attendanceRecords?: AttendanceRecord[] }).attendanceRecords || []
+      );
     });
   }, []);
 
@@ -476,6 +497,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setLogs([]);
     setMessages([]);
     setBroadcasts([]);
+    setAttendanceRecords([]);
   }, []);
 
   const loadLiveData = useCallback(
@@ -736,6 +758,29 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setActiveMentorId(user.id);
     } else if (nextPersona === "student" && user.id) {
       setActiveStudentId(user.id);
+      if (USE_MOCK_DATA && !user.isImpersonation) {
+        setStudents((prev) => {
+          if (prev.some((s) => s.id === user.id)) return prev;
+          const cleanEmail =
+            user.email && user.email !== "student" ? user.email : "";
+          return [
+            {
+              id: user.id,
+              name: user.name || "Learner",
+              phone: user.phone || "",
+              email: cleanEmail,
+              rollNumber: "—",
+              collegeName: "—",
+              batchId: "",
+              attendanceRate: null,
+              assignmentScoreAvg: null,
+              logbookHours: 0,
+              telegramVerified: false,
+            },
+            ...prev,
+          ];
+        });
+      }
     }
     setMasqueradeReturnPath(null);
     if (user.isImpersonation) {
@@ -792,6 +837,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const startMasquerade = (studentId: string, returnPath?: string) => {
+    if (persona !== "admin") return;
     if (returnPath) {
       setMasqueradeReturnPath(returnPath);
       if (typeof window !== "undefined") {
@@ -1421,6 +1467,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       attachmentLabel: attachmentLabel?.trim() || undefined,
       sentAt: formatTimestamp(new Date().toISOString()),
       sentAtIso: new Date().toISOString(),
+      status: "sent",
     };
     setMessages((prev) => [...prev, created]);
     if (!USE_MOCK_DATA) {
@@ -1484,15 +1531,79 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return created;
   };
 
-  const submitAssignment = (assignmentId: string, studentId: string, artifactUrl: string) => {
+  const markThreadRead = useCallback(
+    (batchId: string, studentId: string, readerRole: "student" | "mentor" | "admin") => {
+      const nowIso = new Date().toISOString();
+      setMessages((prev) => {
+        let changed = false;
+        const next = prev.map((m) => {
+          if (m.batchId !== batchId || m.studentId !== studentId) return m;
+          const isIncoming =
+            readerRole === "student" ? m.senderRole !== "student" : m.senderRole === "student";
+          if (!isIncoming || m.status === "read") return m;
+          changed = true;
+          return {
+            ...m,
+            status: "read" as const,
+            deliveredAt: m.deliveredAt || nowIso,
+            readAt: nowIso,
+          };
+        });
+        return changed ? next : prev;
+      });
+    },
+    []
+  );
+
+  const markBroadcastRead = useCallback((broadcastId: string, studentId: string) => {
+    if (!studentId) return;
+    const nowIso = new Date().toISOString();
+    setBroadcasts((prev) => {
+      let changed = false;
+      const next = prev.map((b) => {
+        if (b.id !== broadcastId) return b;
+        const existing = b.readReceipts || [];
+        if (existing.some((r) => r.studentId === studentId)) return b;
+        changed = true;
+        const updatedReceipts = [...existing, { studentId, readAt: nowIso }];
+        return {
+          ...b,
+          readReceipts: updatedReceipts,
+          seenCount: Math.max((b.seenCount || 0) + 1, updatedReceipts.length),
+        };
+      });
+      return changed ? next : prev;
+    });
+  }, []);
+
+  const submitAssignment = (
+    assignmentId: string,
+    studentId: string,
+    artifactUrl: string,
+    extras?: { text?: string; extraLinks?: string[]; attachments?: SubmissionAttachment[] }
+  ) => {
     const existing = submissions.find(
       (s) => s.assignmentId === assignmentId && s.studentId === studentId
     );
+    const cleanUrl = artifactUrl.trim();
+    const cleanText = extras?.text?.trim() || undefined;
+    const cleanExtraLinks =
+      extras?.extraLinks && extras.extraLinks.length > 0 ? extras.extraLinks : undefined;
+    const cleanAttachments =
+      extras?.attachments && extras.attachments.length > 0 ? extras.attachments : undefined;
     if (existing) {
       setSubmissions((prev) =>
         prev.map((s) =>
           s.id === existing.id
-            ? { ...s, artifactUrl: artifactUrl.trim(), status: "pending", submittedAt: "Just now" }
+            ? {
+                ...s,
+                artifactUrl: cleanUrl,
+                text: cleanText !== undefined ? cleanText : s.text,
+                extraLinks: cleanExtraLinks !== undefined ? cleanExtraLinks : s.extraLinks,
+                attachments: cleanAttachments !== undefined ? cleanAttachments : s.attachments,
+                status: "pending",
+                submittedAt: "Just now",
+              }
             : s
         )
       );
@@ -1504,7 +1615,10 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         assignmentId,
         studentId,
         submittedAt: "Just now",
-        artifactUrl: artifactUrl.trim(),
+        artifactUrl: cleanUrl,
+        text: cleanText,
+        extraLinks: cleanExtraLinks,
+        attachments: cleanAttachments,
         status: "pending",
       },
       ...prev,
@@ -1628,6 +1742,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         logs,
         messages,
         broadcasts,
+        attendanceRecords,
         addMentor,
         generateMentorCredentials,
         updateMentor,
@@ -1650,7 +1765,9 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         reviewSubmission,
         reviewLogEntry,
         sendChatMessage,
+        markThreadRead,
         createBroadcast,
+        markBroadcastRead,
         submitAssignment,
         saveStudentLogEntry,
         verifyStudentTelegram,
