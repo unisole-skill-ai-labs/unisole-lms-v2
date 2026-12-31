@@ -13,40 +13,53 @@ export const StudentAssignmentsListScreen: React.FC = () => {
   return (
     <div className="space-y-6">
       <BackLink to="/student" label="Back to Student Dashboard" />
-      <PageHeader title="Student Assignments List" subtitle={`${list.length} assignments`} />
+      <PageHeader
+        title="Assignments"
+        subtitle={`${list.length} ${list.length === 1 ? "assignment" : "assignments"}`}
+      />
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
-        {list.map((asg) => {
-          const sub = submissions.find(
-            (s) => s.assignmentId === asg.id && s.studentId === student?.id
-          );
-          return (
-            <Link
-              key={asg.id}
-              to={`/student/assignments/${asg.id}`}
-              className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
-            >
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
-                  <ClipboardCheck className="h-5 w-5" />
+        {list.length === 0 ? (
+          <div className="p-10 text-center space-y-2">
+            <ClipboardCheck className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="text-sm font-medium text-slate-700">No assignments yet</p>
+            <p className="text-xs text-slate-500">
+              Your upcoming labs and project tasks will appear here.
+            </p>
+          </div>
+        ) : (
+          list.map((asg) => {
+            const sub = submissions.find(
+              (s) => s.assignmentId === asg.id && s.studentId === student?.id
+            );
+            return (
+              <Link
+                key={asg.id}
+                to={`/student/assignments/${asg.id}`}
+                className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                    <ClipboardCheck className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">{asg.title}</p>
+                    <p className="text-xs text-slate-500">
+                      Due {asg.dueDate} · Max {asg.maxMarks} marks
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">{asg.title}</p>
-                  <p className="text-xs text-slate-500">
-                    Due {asg.dueDate} · Max {asg.maxMarks} marks
-                  </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <StatusBadge
+                    label={sub ? sub.status.replace("_", " ") : "Not Submitted"}
+                    tone={sub?.status === "approved" ? "success" : sub ? "info" : "warning"}
+                  />
+                  <ChevronRight className="h-4 w-4 text-slate-400" />
                 </div>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <StatusBadge
-                  label={sub ? sub.status.replace("_", " ") : "Not Submitted"}
-                  tone={sub?.status === "approved" ? "success" : sub ? "info" : "warning"}
-                />
-                <ChevronRight className="h-4 w-4 text-slate-400" />
-              </div>
-            </Link>
-          );
-        })}
+              </Link>
+            );
+          })
+        )}
       </div>
     </div>
   );
@@ -64,7 +77,7 @@ export const StudentAssignmentDetailsScreen: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <BackLink to="/student/assignments" label="Back to Assignments List" />
+      <BackLink to="/student/assignments" label="Back to Assignments" />
       <PageHeader
         title={assignment.title}
         subtitle={`Due ${assignment.dueDate} · Max ${assignment.maxMarks} marks`}
@@ -82,7 +95,7 @@ export const StudentAssignmentDetailsScreen: React.FC = () => {
         <p className="text-sm text-slate-700">{assignment.description}</p>
         {sub && (
           <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600 space-y-1">
-            <p>
+            <p className="break-all">
               <strong>Your Submission:</strong> {sub.artifactUrl} ({sub.status.replace("_", " ")})
             </p>
             {sub.marks !== undefined && (
@@ -107,7 +120,7 @@ export const SubmitAssignmentScreen: React.FC = () => {
   const { assignments, activeStudentId, submitAssignment, masqueradeStudentId } = useLmsStore();
   const navigate = useNavigate();
   const assignment = assignments.find((a) => a.id === assignmentId);
-  const [url, setUrl] = useState("https://github.com/student/solution");
+  const [url, setUrl] = useState("");
 
   if (!assignment) return <BackLink to="/student/assignments" label="Back to Assignments" />;
 
@@ -126,14 +139,16 @@ export const SubmitAssignmentScreen: React.FC = () => {
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
       >
         <div>
-          <label className="block text-xs font-semibold text-slate-700">
+          <label htmlFor="submit-url" className="block text-xs font-semibold text-slate-700">
             GitHub / Project Link *
           </label>
           <input
+            id="submit-url"
             type="url"
             required
             value={url}
             onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://github.com/your-username/project"
             className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
           />
         </div>
@@ -161,7 +176,7 @@ export const StudentLogbookOverviewScreen: React.FC = () => {
     <div className="space-y-6">
       <BackLink to="/student" label="Back to Student Dashboard" />
       <PageHeader
-        title="Student Logbook Overview"
+        title="Daily Logbook"
         subtitle="Track Theory, Practical & Field internship hours."
         actions={
           <Link
@@ -196,35 +211,45 @@ export const StudentLogbookOverviewScreen: React.FC = () => {
       </div>
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
-        {myLogs.map((entry) => (
-          <Link
-            key={entry.id}
-            to={`/student/logbook/${entry.id}`}
-            className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
-          >
-            <div>
-              <div className="flex items-center gap-2">
-                <p className="text-sm font-semibold text-slate-900">{entry.date}</p>
-                <StatusBadge label={entry.mode} tone="violet" />
-                <StatusBadge label={`${entry.hours}h`} tone="neutral" />
+        {myLogs.length === 0 ? (
+          <div className="p-10 text-center space-y-2">
+            <GraduationCap className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="text-sm font-medium text-slate-700">No daily log entries yet</p>
+            <p className="text-xs text-slate-500">
+              Start recording your internship hours using the Create Daily Log button above.
+            </p>
+          </div>
+        ) : (
+          myLogs.map((entry) => (
+            <Link
+              key={entry.id}
+              to={`/student/logbook/${entry.id}`}
+              className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-slate-900">{entry.date}</p>
+                  <StatusBadge label={entry.mode} tone="violet" />
+                  <StatusBadge label={`${entry.hours}h`} tone="neutral" />
+                </div>
+                <p className="mt-1 truncate text-xs text-slate-600">{entry.summary}</p>
               </div>
-              <p className="mt-1 text-xs text-slate-600">{entry.summary}</p>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <StatusBadge
-                label={entry.status.replace("_", " ")}
-                tone={
-                  entry.status === "approved"
-                    ? "success"
-                    : entry.status === "revision_requested"
-                    ? "warning"
-                    : "info"
-                }
-              />
-              <ChevronRight className="h-4 w-4 text-slate-400" />
-            </div>
-          </Link>
-        ))}
+              <div className="flex items-center gap-2 shrink-0">
+                <StatusBadge
+                  label={entry.status.replace("_", " ")}
+                  tone={
+                    entry.status === "approved"
+                      ? "success"
+                      : entry.status === "revision_requested"
+                      ? "warning"
+                      : "info"
+                  }
+                />
+                <ChevronRight className="h-4 w-4 text-slate-400" />
+              </div>
+            </Link>
+          ))
+        )}
       </div>
     </div>
   );
@@ -238,40 +263,54 @@ export const CreateEditDailyLogScreen: React.FC = () => {
   const student = students.find((s) => s.id === activeStudentId) || students[0];
   const existing = logId ? logs.find((l) => l.id === logId) : undefined;
 
-  const [date, setDate] = useState(existing?.date || "2026-12-30");
+  const [date, setDate] = useState(existing?.date || new Date().toISOString().slice(0, 10));
   const [mode, setMode] = useState<DailyLogEntry["mode"]>(existing?.mode || "Practical");
   const [hours, setHours] = useState(existing?.hours || 4);
   const [summary, setSummary] = useState(existing?.summary || "");
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   return (
     <div className="max-w-xl space-y-6">
-      <BackLink to="/student/logbook" label="Back to Logbook Overview" />
+      <BackLink to="/student/logbook" label="Back to Daily Logbook" />
       <PageHeader
         title={existing ? "Edit Daily Log" : "Create Daily Log"}
         subtitle="Record your daily internship activity."
       />
 
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (masqueradeStudentId || !summary.trim() || !student) return;
-          const saved = saveStudentLogEntry({
-            id: existing?.id,
-            studentId: student.id,
-            batchId: student.batchId,
-            date,
-            mode,
-            hours,
-            summary,
-          });
-          navigate(`/student/logbook/${saved.id}`);
+          setSaving(true);
+          setErrorMsg("");
+          try {
+            const saved = await saveStudentLogEntry({
+              id: existing?.id,
+              studentId: student.id,
+              batchId: student.batchId,
+              date,
+              mode,
+              hours,
+              summary,
+            });
+            navigate(`/student/logbook/${saved.id}`);
+          } catch (err: any) {
+            setErrorMsg(err?.message || "Failed to save log entry.");
+          } finally {
+            setSaving(false);
+          }
         }}
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
       >
+        {errorMsg && (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{errorMsg}</p>
+        )}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Date</label>
+            <label htmlFor="log-date" className="block text-xs font-semibold text-slate-700">Date</label>
             <input
+              id="log-date"
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
@@ -279,8 +318,9 @@ export const CreateEditDailyLogScreen: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Mode</label>
+            <label htmlFor="log-mode" className="block text-xs font-semibold text-slate-700">Mode</label>
             <select
+              id="log-mode"
               value={mode}
               onChange={(e) => setMode(e.target.value as DailyLogEntry["mode"])}
               className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
@@ -291,20 +331,25 @@ export const CreateEditDailyLogScreen: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Hours</label>
+            <label htmlFor="log-hours" className="block text-xs font-semibold text-slate-700">Hours</label>
             <input
+              id="log-hours"
               type="number"
-              min={1}
+              min={0.5}
               max={12}
+              step={0.5}
               value={hours}
-              onChange={(e) => setHours(Number(e.target.value) || 2)}
+              onChange={(e) => setHours(Number(e.target.value) || 1)}
               className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Work Summary *</label>
+          <label htmlFor="log-summary" className="block text-xs font-semibold text-slate-700">
+            Work Summary *
+          </label>
           <textarea
+            id="log-summary"
             rows={4}
             required
             value={summary}
@@ -315,10 +360,14 @@ export const CreateEditDailyLogScreen: React.FC = () => {
         </div>
         <button
           type="submit"
-          disabled={Boolean(masqueradeStudentId)}
+          disabled={Boolean(masqueradeStudentId) || saving}
           className="rounded-lg bg-violet-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 hover:bg-violet-700"
         >
-          {masqueradeStudentId ? "Disabled in Masquerade" : "Save Log Entry"}
+          {masqueradeStudentId
+            ? "Disabled in Masquerade"
+            : saving
+            ? "Saving..."
+            : "Save Log Entry"}
         </button>
       </form>
     </div>
@@ -329,13 +378,13 @@ export const StudentLogEntryDetailsScreen: React.FC = () => {
   const { logId } = useParams<{ logId: string }>();
   const { logs } = useLmsStore();
   const entry = logs.find((l) => l.id === logId);
-  if (!entry) return <BackLink to="/student/logbook" label="Back to Logbook Overview" />;
+  if (!entry) return <BackLink to="/student/logbook" label="Back to Daily Logbook" />;
 
   return (
     <div className="max-w-xl space-y-6">
-      <BackLink to="/student/logbook" label="Back to Logbook Overview" />
+      <BackLink to="/student/logbook" label="Back to Daily Logbook" />
       <PageHeader
-        title="Student Log Entry Details"
+        title={entry.title || "Log Entry Details"}
         subtitle={`${entry.date} · ${entry.mode} · ${entry.hours} hrs`}
         actions={
           <Link
@@ -358,7 +407,7 @@ export const StudentLogEntryDetailsScreen: React.FC = () => {
               : "info"
           }
         />
-        <p className="text-sm text-slate-700">{entry.summary}</p>
+        <p className="text-sm text-slate-700 whitespace-pre-wrap">{entry.summary}</p>
         {entry.revisionNote && (
           <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
             <strong>Mentor Note:</strong> {entry.revisionNote}
@@ -368,4 +417,3 @@ export const StudentLogEntryDetailsScreen: React.FC = () => {
     </div>
   );
 };
-

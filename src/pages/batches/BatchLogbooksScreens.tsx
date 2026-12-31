@@ -21,7 +21,9 @@ export const LogbooksListScreen: React.FC = () => {
       />
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
-        {batchStudents.map((stu) => {
+        {batchStudents.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">No students enrolled in this batch yet.</div>
+        ) : batchStudents.map((stu) => {
           const stuLogs = logs.filter((l) => l.studentId === stu.id);
           const pending = stuLogs.filter((l) => l.status === "pending").length;
           return (
