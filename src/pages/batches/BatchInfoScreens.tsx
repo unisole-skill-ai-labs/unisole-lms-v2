@@ -46,7 +46,7 @@ export const BatchInfoScreen: React.FC = () => {
       <BackLink to="/batches" label="Back to Batches" />
       <PageHeader
         title={batch.name}
-        subtitle={`${batch.code} · ${batch.pathway} · ${batch.schedule} · Mentor: ${
+        subtitle={`${batch.code} · ${batch.pathway} · ${batch.schedule} · Capacity: ${batchStudents.length}/${batch.capacity ?? 45} · Mentor: ${
           mentor?.name || "Unassigned"
         }`}
         actions={<StatusBadge label={batch.status} tone="success" />}
@@ -216,6 +216,7 @@ export const TransferBatchScreen: React.FC = () => {
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
   const [schedule, setSchedule] = useState(batch?.schedule || "");
+  const [capacity, setCapacity] = useState(batch?.capacity ?? 45);
   const [status, setStatus] = useState<"active" | "upcoming" | "completed">(
     batch?.status || "active"
   );
@@ -231,9 +232,9 @@ export const TransferBatchScreen: React.FC = () => {
       />
 
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          updateBatchInfo(batch.id, { schedule, status });
+          await updateBatchInfo(batch.id, { schedule, status, capacity });
           navigate(`/batches/${batch.id}`);
         }}
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
@@ -244,6 +245,17 @@ export const TransferBatchScreen: React.FC = () => {
             type="text"
             value={schedule}
             onChange={(e) => setSchedule(e.target.value)}
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-700">Batch Capacity (1–200)</label>
+          <input
+            type="number"
+            min={1}
+            max={200}
+            value={capacity}
+            onChange={(e) => setCapacity(Math.min(200, Math.max(1, Number(e.target.value) || 45)))}
             className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
           />
         </div>

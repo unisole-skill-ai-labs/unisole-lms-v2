@@ -73,6 +73,7 @@ export function mapApiBatch(raw: any): Batch {
     pathway: String(raw.pathway || raw.pathwayName || raw.pathway_name || "General Program"),
     schedule: String(raw.schedule || raw.scheduleText || raw.schedule_text || "TBD"),
     startDate: String(raw.startDate || raw.start_date || new Date().toISOString()).slice(0, 10),
+    capacity: Number(raw.capacity ?? 45),
     status,
     attendanceAvg: Number(raw.attendanceAvg ?? raw.attendance_avg ?? 90),
     completionAvg: Number(raw.completionAvg ?? raw.completion_avg ?? 0),
