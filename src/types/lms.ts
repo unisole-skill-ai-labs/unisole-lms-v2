@@ -57,6 +57,8 @@ export interface Student {
   rollNumber: string;
   collegeName: string;
   batchId: string;
+  enrolledCourseTitle?: string | null;
+  enrolledCourses?: Array<{ id: string; title: string; source?: string }>;
   attendanceRate: number | null;
   assignmentScoreAvg: number | null;
   logbookHours: number;

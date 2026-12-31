@@ -59,9 +59,20 @@ export const AppShell: React.FC = () => {
     clearApiError,
     logout,
     refreshLiveData,
+    ensureBatchLoaded,
   } = useLmsStore();
   const navigate = useNavigate();
   const location = useLocation();
+
+  // Lazy-load batch roster & operational data only when visiting /batches/:batchId
+  useEffect(() => {
+    if (isMockMode || !authUser || persona === "student") return;
+    const match = location.pathname.match(/^\/batches\/([^/]+)/);
+    const batchId = match?.[1];
+    if (batchId && batchId !== "new") {
+      void ensureBatchLoaded(batchId);
+    }
+  }, [location.pathname, isMockMode, authUser, persona, ensureBatchLoaded]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
