@@ -71,14 +71,18 @@ export const AppShell: React.FC = () => {
     { to: "/batches", label: "Batches", icon: <Layers className="h-4 w-4" /> },
   ];
 
-  const activeMentorBatchId = batches[0]?.id || "bat_1";
+  const activeMentorBatchId = batches[0]?.id;
   const mentorNav: NavItem[] = [
-    { to: "/batches", label: "My Batches", icon: <Layers className="h-4 w-4" /> },
-    { to: `/batches/${activeMentorBatchId}/lectures`, label: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
-    { to: `/batches/${activeMentorBatchId}/assignments`, label: "Assignments", icon: <ClipboardCheck className="h-4 w-4" /> },
-    { to: `/batches/${activeMentorBatchId}/logbooks`, label: "Logbooks", icon: <GraduationCap className="h-4 w-4" /> },
-    { to: `/batches/${activeMentorBatchId}/inbox`, label: "Inbox", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: `/batches/${activeMentorBatchId}/broadcasts`, label: "Broadcasts", icon: <Radio className="h-4 w-4" /> },
+    { to: "/batches", label: "My Batches", icon: <Layers className="h-4 w-4" />, end: true },
+    ...(activeMentorBatchId
+      ? [
+          { to: `/batches/${activeMentorBatchId}/lectures`, label: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
+          { to: `/batches/${activeMentorBatchId}/assignments`, label: "Assignments", icon: <ClipboardCheck className="h-4 w-4" /> },
+          { to: `/batches/${activeMentorBatchId}/logbooks`, label: "Logbooks", icon: <GraduationCap className="h-4 w-4" /> },
+          { to: `/batches/${activeMentorBatchId}/inbox`, label: "Inbox", icon: <MessageSquare className="h-4 w-4" /> },
+          { to: `/batches/${activeMentorBatchId}/broadcasts`, label: "Broadcasts", icon: <Radio className="h-4 w-4" /> },
+        ]
+      : []),
   ];
 
   const studentNav: NavItem[] = [
@@ -96,11 +100,23 @@ export const AppShell: React.FC = () => {
   const navItems = persona === "admin" ? adminNav : persona === "mentor" ? mentorNav : studentNav;
 
   const activeUserLabel =
-    persona === "admin"
+    !isMockMode && authUser && !masqueradeStudent
+      ? authUser.name || authUser.phone || authUser.email || (persona === "admin" ? "Unisole Admin" : persona === "mentor" ? "Mentor" : "Student")
+      : persona === "admin"
       ? "Unisole Admin"
       : persona === "mentor"
       ? currentMentor?.name || "Mentor"
       : currentStudent?.name || "Student";
+
+  const activeUserSubtitle =
+    !isMockMode && authUser && !masqueradeStudent
+      ? persona === "student" && String(authUser.role || "").toUpperCase() !== "STUDENT"
+        ? "student view"
+        : Array.isArray(authUser.metadata?.roles) &&
+          authUser.metadata.roles.map((r) => String(r).toUpperCase()).includes("FACULTY_SUPERVISOR")
+        ? "supervisor"
+        : String(authUser.role || persona).replace(/_/g, " ").toLowerCase()
+      : `${persona} view`;
 
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900">
@@ -112,32 +128,36 @@ export const AppShell: React.FC = () => {
           </div>
           <div>
             <p className="text-sm font-semibold tracking-tight text-slate-900">Unisole LMS v2</p>
-            <p className="text-[11px] text-slate-500">Local Frontend Preview</p>
+            <p className="text-[11px] text-slate-500">
+              {isMockMode ? "Local Frontend Preview" : `${persona.charAt(0).toUpperCase() + persona.slice(1)} Portal`}
+            </p>
           </div>
         </div>
 
-        {/* Persona Switcher */}
-        <div className="border-b border-slate-100 p-3">
-          <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Preview Role
-          </p>
-          <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
-            {(["admin", "mentor", "student"] as PersonaRole[]).map((role) => (
-              <button
-                key={role}
-                type="button"
-                onClick={() => handleRoleSwitch(role)}
-                className={`rounded-md px-2 py-1.5 text-xs font-medium capitalize transition-colors ${
-                  persona === role
-                    ? "bg-white text-slate-900 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                {role}
-              </button>
-            ))}
+        {/* Persona Switcher (Mock Preview Mode only — Live API uses strict RBAC from authUser.role) */}
+        {isMockMode && (
+          <div className="border-b border-slate-100 p-3">
+            <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              Preview Role
+            </p>
+            <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">
+              {(["admin", "mentor", "student"] as PersonaRole[]).map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => handleRoleSwitch(role)}
+                  className={`rounded-md px-2 py-1.5 text-xs font-medium capitalize transition-colors ${
+                    persona === role
+                      ? "bg-white text-slate-900 shadow-sm"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  {role}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <nav className="flex-1 space-y-1 p-3 overflow-y-auto">
           {navItems.map((item) => (
@@ -166,7 +186,7 @@ export const AppShell: React.FC = () => {
             </div>
             <div className="min-w-0">
               <p className="truncate text-xs font-semibold text-slate-900">{activeUserLabel}</p>
-              <p className="text-[11px] capitalize text-slate-500">{persona} view</p>
+              <p className="text-[11px] capitalize text-slate-500">{activeUserSubtitle}</p>
             </div>
           </div>
         </div>

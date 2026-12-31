@@ -3,8 +3,47 @@ import type { Batch, Broadcast, ChatMessage, Mentor, PersonaRole, Student } from
 export function roleToPersona(role?: string | null): PersonaRole {
   const normalized = String(role || "").toUpperCase();
   if (normalized === "STUDENT") return "student";
-  if (normalized === "MENTOR") return "mentor";
+  if (normalized === "MENTOR" || normalized === "SUPERVISOR") return "mentor";
   return "admin";
+}
+
+export function resolveUserPersona(user?: {
+  role?: string | null;
+  roles?: string[];
+  metadata?: { roles?: string[] };
+  isImpersonation?: boolean;
+} | null): PersonaRole {
+  if (!user) return "student";
+  if (user.isImpersonation) return "student";
+  const allRoles = [
+    user.role,
+    ...(Array.isArray(user.roles) ? user.roles : []),
+    ...(Array.isArray(user.metadata?.roles) ? user.metadata.roles : []),
+  ]
+    .filter(Boolean)
+    .map((r) => String(r).toUpperCase());
+
+  if (
+    allRoles.some((r) =>
+      ["ADMIN", "SUPER_ADMIN", "COURSE_MANAGER", "PROGRAM_MANAGER"].includes(r)
+    )
+  ) {
+    return "admin";
+  }
+  if (
+    allRoles.some((r) =>
+      ["MENTOR", "SUPERVISOR", "FACULTY_SUPERVISOR", "COLLEGE_COORDINATOR"].includes(r)
+    )
+  ) {
+    return "mentor";
+  }
+  return "student";
+}
+
+export function homePathForPersona(role: PersonaRole): string {
+  if (role === "student") return "/student";
+  if (role === "mentor") return "/batches";
+  return "/";
 }
 
 export function mapApiMentor(raw: any): Mentor {
