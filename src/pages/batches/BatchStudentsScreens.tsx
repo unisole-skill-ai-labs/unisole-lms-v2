@@ -114,8 +114,22 @@ interface CandidateRow {
   programName: string | null;
   universityRollNumber: string | null;
   selectedPathwayTitle?: string | null;
+  streamLabel?: string | null;
   currentBatchNames?: string[];
 }
+
+const PROGRAM_OPTIONS = [
+  "BCA",
+  "B.Com",
+  "BBA",
+  "B.A.",
+  "B.Sc.",
+  "B.Sc. Physics",
+  "B.Sc. Chemistry",
+  "B.Sc. Mathematics",
+  "B.Sc. Medical",
+  "B.Sc. Biotechnology",
+];
 
 export const AddStudentToBatchScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
@@ -127,6 +141,7 @@ export const AddStudentToBatchScreen: React.FC = () => {
   const [collegeFilter, setCollegeFilter] = useState("");
   const [programFilter, setProgramFilter] = useState("");
   const [fieldFilter, setFieldFilter] = useState("");
+  const [collegeOptions, setCollegeOptions] = useState<string[]>([]);
   const [topicOptions, setTopicOptions] = useState<string[]>([
     "Generative AI",
     "Data Engineering",
@@ -159,6 +174,9 @@ export const AddStudentToBatchScreen: React.FC = () => {
       .then((res) => {
         if (Array.isArray(res.topics) && res.topics.length > 0) {
           setTopicOptions(res.topics);
+        }
+        if (Array.isArray(res.colleges) && res.colleges.length > 0) {
+          setCollegeOptions(res.colleges);
         }
       })
       .catch(() => {});
@@ -307,27 +325,63 @@ export const AddStudentToBatchScreen: React.FC = () => {
             <label htmlFor="bulk-college" className="block text-[11px] font-semibold text-slate-600">
               College Filter
             </label>
-            <input
-              id="bulk-college"
-              type="text"
-              value={collegeFilter}
-              onChange={(e) => setCollegeFilter(e.target.value)}
-              placeholder="e.g. Sarkaghat, Kotshera..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-            />
+            <div className="relative mt-1">
+              <input
+                id="bulk-college"
+                type="text"
+                list="batch-college-options"
+                value={collegeFilter}
+                onChange={(e) => setCollegeFilter(e.target.value)}
+                placeholder="e.g. Sarkaghat, Kotshera, Baijnath..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-7 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+              {collegeFilter && (
+                <button
+                  type="button"
+                  onClick={() => setCollegeFilter("")}
+                  aria-label="Clear college filter"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-slate-700"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            <datalist id="batch-college-options">
+              {collegeOptions.map((col) => (
+                <option key={col} value={col} />
+              ))}
+            </datalist>
           </div>
           <div>
             <label htmlFor="bulk-program" className="block text-[11px] font-semibold text-slate-600">
               Program / Course
             </label>
-            <input
-              id="bulk-program"
-              type="text"
-              value={programFilter}
-              onChange={(e) => setProgramFilter(e.target.value)}
-              placeholder="e.g. BCA, B.Com, B.Sc..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-            />
+            <div className="relative mt-1">
+              <input
+                id="bulk-program"
+                type="text"
+                list="batch-program-options"
+                value={programFilter}
+                onChange={(e) => setProgramFilter(e.target.value)}
+                placeholder="e.g. BCA, B.Com, B.Sc. Physics..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 pr-7 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+              {programFilter && (
+                <button
+                  type="button"
+                  onClick={() => setProgramFilter("")}
+                  aria-label="Clear program filter"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-slate-700"
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            <datalist id="batch-program-options">
+              {PROGRAM_OPTIONS.map((prog) => (
+                <option key={prog} value={prog} />
+              ))}
+            </datalist>
           </div>
           <div>
             <label htmlFor="bulk-field" className="block text-[11px] font-semibold text-slate-600">
@@ -376,6 +430,19 @@ export const AddStudentToBatchScreen: React.FC = () => {
             <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
               Paid students only
             </span>
+            {(collegeFilter || programFilter || fieldFilter) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCollegeFilter("");
+                  setProgramFilter("");
+                  setFieldFilter("");
+                }}
+                className="text-xs font-medium text-indigo-600 hover:text-indigo-800"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
           <button
             type="button"
@@ -426,8 +493,8 @@ export const AddStudentToBatchScreen: React.FC = () => {
                         )}
                       </p>
                       <p className="text-xs text-slate-500 break-words">
-                        {c.collegeName || "College N/A"} · {c.programName || "Program N/A"} ·{" "}
-                        {c.phone || ""}
+                        {c.collegeName || "College N/A"} ·{" "}
+                        {c.streamLabel || c.programName || "Program N/A"} · {c.phone || ""}
                       </p>
                     </div>
                   </div>
