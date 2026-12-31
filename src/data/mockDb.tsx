@@ -1792,7 +1792,8 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const verifyStudentTelegram = (studentId: string, handle: string) => {
-    const clean = handle.trim().startsWith("@") ? handle.trim() : `@${handle.trim()}`;
+    const trimmed = handle.trim();
+    const clean = trimmed ? (trimmed.startsWith("@") ? trimmed : `@${trimmed}`) : undefined;
     setStudents((prev) =>
       prev.map((s) =>
         s.id === studentId ? { ...s, telegramVerified: true, telegramHandle: clean } : s

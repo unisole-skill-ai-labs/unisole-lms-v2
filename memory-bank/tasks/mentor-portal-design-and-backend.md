@@ -22,3 +22,9 @@
 - `unisole-lms-v2`: `VITE_USE_MOCK=false npm run build` passed (`DevEnvBanner` stripped).
 - `unisole-engine`: `npm run check:boundaries && npm run build` passed.
 - 10/10 merged production API/DB tests passed.
+
+## Follow-Up (2026-12-31)
+- Restored direct **Connect Telegram** button for every unlinked student via shared `src/components/common/TelegramConnectBanner.tsx` across `StudentDashboardScreen`, `StudentProfileSettingsScreen` (banner + inline badge action), and `TelegramVerificationScreen`, replacing the static `"contact your mentor"` notices.
+- Live builds fetch `botUsername` from `GET /api/telegram-bot/me` with no hardcoded test bot flash; JSON mock mode falls back to `VITE_TELEGRAM_BOT_USERNAME` or `unisole_nep_test_bot`.
+- Fixed `verifyStudentTelegram` in `src/data/mockDb.tsx` so empty Telegram usernames don't render as `"@"`.
+- Verified `VITE_USE_MOCK=false npm run build` passed cleanly (`0` errors).

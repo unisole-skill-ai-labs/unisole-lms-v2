@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ArrowLeft,
   CalendarCheck,
   Check,
   CheckCheck,
   ChevronRight,
+  ExternalLink,
   MessageSquare,
   Paperclip,
   Radio,
@@ -13,8 +13,11 @@ import {
 } from "lucide-react";
 import { useParams, Link } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
+import {
+  TelegramConnectBanner,
+  useTelegramBotStatus,
+} from "@/components/common/TelegramConnectBanner";
 import { useLmsStore } from "@/data/mockDb";
-import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 
 export const StudentAttendanceHistoryScreen: React.FC = () => {
   const { students, activeStudentId, attendanceRecords } = useLmsStore();
@@ -419,9 +422,25 @@ export const AnnouncementDetailsScreen: React.FC = () => {
 };
 
 export const StudentProfileSettingsScreen: React.FC = () => {
-  const { students, activeStudentId, batches } = useLmsStore();
+  const { students, activeStudentId, batches, masqueradeStudentId, verifyStudentTelegram } =
+    useLmsStore();
   const student = students.find((s) => s.id === activeStudentId);
   const batch = student?.batchId ? batches.find((b) => b.id === student.batchId) : undefined;
+  const handleLinked = useCallback(
+    (handle: string | null) => {
+      if (student?.id && !masqueradeStudentId) {
+        verifyStudentTelegram(student.id, handle || "");
+      }
+    },
+    [student?.id, masqueradeStudentId, verifyStudentTelegram]
+  );
+  const tgStatus = useTelegramBotStatus({
+    initialLinked: Boolean(student?.telegramVerified),
+    initialHandle: student?.telegramHandle || null,
+    masquerade: Boolean(masqueradeStudentId),
+    onLinked: handleLinked,
+  });
+
   if (!student) return <BackLink to="/student" label="Back to Student Dashboard" />;
 
   const hasRoll = Boolean(student.rollNumber && student.rollNumber !== "—");
@@ -435,23 +454,14 @@ export const StudentProfileSettingsScreen: React.FC = () => {
         subtitle={hasRoll ? `${student.name} · ${student.rollNumber}` : student.name}
       />
 
-      {!student.telegramVerified && (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 text-amber-950 shadow-sm"
-        >
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-            <AlertTriangle className="h-5 w-5" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-amber-900">
-              Telegram not linked — you are missing important updates
-            </p>
-            <p className="text-xs leading-relaxed text-amber-800">
-              You might be missing live class links, announcements, and reminders. Please contact your mentor to help you connect with Telegram.
-            </p>
-          </div>
-        </div>
+      {!tgStatus.linked && (
+        <TelegramConnectBanner
+          title="Telegram not linked — you are missing important updates"
+          phone={student.phone}
+          masquerade={Boolean(masqueradeStudentId)}
+          status={tgStatus}
+          showRefresh
+        />
       )}
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-3 text-sm text-slate-600">
@@ -479,15 +489,28 @@ export const StudentProfileSettingsScreen: React.FC = () => {
         <p>
           <strong className="text-slate-900">Email:</strong> {student.email || "Not added yet"}
         </p>
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <strong className="text-slate-900">Telegram:</strong>
-          {student.telegramVerified ? (
+          {tgStatus.linked ? (
             <StatusBadge
-              label={`Linked${student.telegramHandle ? ` (${student.telegramHandle})` : ""}`}
+              label={`Linked${tgStatus.handle ? ` (${tgStatus.handle})` : ""}`}
               tone="success"
             />
           ) : (
-            <StatusBadge label="Not Linked" tone="warning" />
+            <>
+              <StatusBadge label="Not Linked" tone="warning" />
+              {tgStatus.telegramUrl && !masqueradeStudentId && (
+                <a
+                  href={tgStatus.telegramUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-indigo-700"
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  Connect Telegram
+                </a>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -496,26 +519,22 @@ export const StudentProfileSettingsScreen: React.FC = () => {
 };
 
 export const TelegramVerificationScreen: React.FC = () => {
-  const { students, activeStudentId } = useLmsStore();
+  const { students, activeStudentId, masqueradeStudentId, verifyStudentTelegram } = useLmsStore();
   const student = students.find((s) => s.id === activeStudentId);
-  const [linked, setLinked] = useState(Boolean(student?.telegramVerified));
-  const [tgHandle, setTgHandle] = useState<string | null>(student?.telegramHandle || null);
-
-  useEffect(() => {
-    if (USE_MOCK_DATA) return;
-    let cancelled = false;
-    v2Api
-      .getTelegramMe()
-      .then((res) => {
-        if (cancelled) return;
-        setLinked(Boolean(res.telegramLinked));
-        setTgHandle(res.telegramUsername ? `@${res.telegramUsername.replace(/^@/, "")}` : null);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const handleLinked = useCallback(
+    (handle: string | null) => {
+      if (student?.id && !masqueradeStudentId) {
+        verifyStudentTelegram(student.id, handle || "");
+      }
+    },
+    [student?.id, masqueradeStudentId, verifyStudentTelegram]
+  );
+  const tgStatus = useTelegramBotStatus({
+    initialLinked: Boolean(student?.telegramVerified),
+    initialHandle: student?.telegramHandle || null,
+    masquerade: Boolean(masqueradeStudentId),
+    onLinked: handleLinked,
+  });
 
   if (!student) return <BackLink to="/student/profile" label="Back to Profile" />;
 
@@ -527,33 +546,30 @@ export const TelegramVerificationScreen: React.FC = () => {
         subtitle="Receive instant live class links, delays, and updates."
         actions={
           <StatusBadge
-            label={linked ? "Linked" : "Not Linked"}
-            tone={linked ? "success" : "warning"}
+            label={tgStatus.linked ? "Linked" : "Not Linked"}
+            tone={tgStatus.linked ? "success" : "warning"}
           />
         }
       />
 
-      {linked ? (
+      {tgStatus.linked ? (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 text-sm font-medium text-emerald-800 shadow-sm">
-          Your Telegram account is linked{tgHandle ? ` (${tgHandle})` : ""}. You will receive batch alerts and important notifications there.
+          Your Telegram account is linked{tgStatus.handle ? ` (${tgStatus.handle})` : ""}. You will receive batch alerts and important notifications
+          {tgStatus.botUsername ? (
+            <>
+              {" "}from <strong>@{tgStatus.botUsername}</strong>
+            </>
+          ) : null}
+          .
         </div>
       ) : (
-        <div
-          role="alert"
-          className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950 shadow-sm"
-        >
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-            <AlertTriangle className="h-5 w-5" />
-          </div>
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-amber-900">
-              Telegram not linked — you might be missing some important notifications
-            </p>
-            <p className="text-xs leading-relaxed text-amber-800">
-              Your Telegram is not linked, so contact your mentor to help you connect with Telegram.
-            </p>
-          </div>
-        </div>
+        <TelegramConnectBanner
+          title="Telegram not linked — you might be missing some important notifications"
+          phone={student.phone}
+          masquerade={Boolean(masqueradeStudentId)}
+          status={tgStatus}
+          showRefresh
+        />
       )}
     </div>
   );
