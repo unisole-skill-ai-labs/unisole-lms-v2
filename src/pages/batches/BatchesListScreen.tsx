@@ -1,22 +1,96 @@
-import React, { useMemo, useState } from "react";
-import { ChevronRight, Layers, Plus, Search } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import { CalendarCheck, ChevronRight, ClipboardCheck, Layers, Plus, RefreshCw, Search, TrendingUp, Users } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
+import { AnimatedProgressBar } from "@/components/ui/Motion";
 import { useLmsStore } from "@/data/mockDb";
 import { isSupervisorUser } from "@/lib/v2Mappers";
 
 export const BatchesScreen: React.FC = () => {
-  const { batches, mentors, students, persona, authUser, isMockMode, dataLoading } = useLmsStore();
+  const {
+    batches,
+    mentors,
+    students,
+    logs,
+    assignments,
+    submissions,
+    messages,
+    persona,
+    authUser,
+    isMockMode,
+    dataLoading,
+    refreshLiveData,
+  } = useLmsStore();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "upcoming" | "completed">("all");
+  const [pullDistance, setPullDistance] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const touchStartY = useRef<number | null>(null);
   const isSupervisor = !isMockMode && persona === "mentor" && isSupervisorUser(authUser);
+
+  const triggerRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      if (!isMockMode) {
+        await refreshLiveData();
+      } else {
+        await new Promise((r) => setTimeout(r, 450));
+      }
+    } finally {
+      setRefreshing(false);
+      setPullDistance(0);
+    }
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (window.scrollY <= 4 && !refreshing) {
+      touchStartY.current = e.touches[0]?.clientY ?? null;
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (touchStartY.current === null || refreshing) return;
+    const delta = (e.touches[0]?.clientY ?? 0) - touchStartY.current;
+    if (delta > 0 && window.scrollY <= 4) {
+      setPullDistance(Math.min(72, delta * 0.55));
+    }
+  };
+
+  const handleTouchEnd = () => {
+    if (touchStartY.current === null) return;
+    touchStartY.current = null;
+    if (pullDistance >= 52) {
+      void triggerRefresh();
+    } else {
+      setPullDistance(0);
+    }
+  };
+
+  const scopedBatches = useMemo(
+    () =>
+      batches.filter((b) =>
+        isMockMode && persona === "mentor" && authUser?.id ? b.mentorId === authUser.id : true
+      ),
+    [batches, isMockMode, persona, authUser?.id]
+  );
+
+  const counts = useMemo(() => {
+    let active = 0;
+    let upcoming = 0;
+    let completed = 0;
+    for (const b of scopedBatches) {
+      const st = (b.status || "").toLowerCase();
+      if (st === "active") active += 1;
+      else if (st === "upcoming") upcoming += 1;
+      else if (st === "completed") completed += 1;
+    }
+    return { all: scopedBatches.length, active, upcoming, completed };
+  }, [scopedBatches]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return batches.filter((b) => {
-      if (isMockMode && persona === "mentor" && authUser?.id && b.mentorId !== authUser.id) {
-        return false;
-      }
+    return scopedBatches.filter((b) => {
       if (statusFilter !== "all" && (b.status || "").toLowerCase() !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -25,7 +99,52 @@ export const BatchesScreen: React.FC = () => {
         b.pathway.toLowerCase().includes(q)
       );
     });
-  }, [batches, query, statusFilter, isMockMode, persona, authUser?.id]);
+  }, [scopedBatches, query, statusFilter]);
+
+  const mentorStats = useMemo(() => {
+    const batchIds = new Set(scopedBatches.map((b) => b.id));
+    const totalStudents = scopedBatches.reduce(
+      (sum, b) => sum + (b.studentCount ?? students.filter((s) => s.batchId === b.id).length),
+      0
+    );
+    const attVals = scopedBatches
+      .map((b) => b.attendanceAvg)
+      .filter((v): v is number => v !== null && v !== undefined);
+    const compVals = scopedBatches
+      .map((b) => b.completionAvg)
+      .filter((v): v is number => v !== null && v !== undefined);
+    const avgAttendance = attVals.length
+      ? Math.round(attVals.reduce((a, b) => a + b, 0) / attVals.length)
+      : null;
+    const avgCompletion = compVals.length
+      ? Math.round(compVals.reduce((a, b) => a + b, 0) / compVals.length)
+      : null;
+
+    const pendingLogs = logs.filter(
+      (l) => batchIds.has(l.batchId) && l.status === "pending"
+    ).length;
+    const asgIds = new Set(assignments.filter((a) => batchIds.has(a.batchId)).map((a) => a.id));
+    const pendingSubs = submissions.filter(
+      (s) => asgIds.has(s.assignmentId) && s.status === "pending"
+    ).length;
+    const unreadDoubts = messages.filter(
+      (m) =>
+        batchIds.has(m.batchId) &&
+        m.senderRole === "student" &&
+        (m.channel || "mentor") === "mentor" &&
+        m.status !== "read"
+    ).length;
+
+    return {
+      totalStudents,
+      avgAttendance,
+      avgCompletion,
+      pendingLogs,
+      pendingSubs,
+      unreadDoubts,
+      totalPending: pendingLogs + pendingSubs + unreadDoubts,
+    };
+  }, [scopedBatches, students, logs, assignments, submissions, messages]);
 
   const emptyMessage = dataLoading
     ? "Loading cohorts..."
@@ -38,7 +157,25 @@ export const BatchesScreen: React.FC = () => {
     : "No batches have been created yet.";
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-6"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
+      {(pullDistance > 8 || refreshing) && (
+        <div className="flex justify-center transition-all">
+          <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3.5 py-1.5 text-xs font-medium text-indigo-700 shadow-sm">
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            {refreshing
+              ? "Refreshing cohorts..."
+              : pullDistance >= 52
+              ? "Release to refresh"
+              : "Pull to refresh"}
+          </div>
+        </div>
+      )}
+
       {persona === "admin" && <BackLink to="/" label="Back to Admin Dashboard" />}
       <PageHeader
         title={persona === "mentor" ? "My Batches" : "Batches"}
@@ -53,7 +190,7 @@ export const BatchesScreen: React.FC = () => {
           persona === "admin" ? (
             <Link
               to="/batches/new"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 active:scale-[0.98] transition-all"
             >
               <Plus className="h-4 w-4" />
               Add Batch
@@ -62,40 +199,143 @@ export const BatchesScreen: React.FC = () => {
         }
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            id="batches-search"
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search batches by name, code, or pathway..."
-            aria-label="Search batches"
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-          />
-        </div>
-        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 self-start sm:self-auto">
-          {(["all", "active", "upcoming", "completed"] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`rounded-md px-3 py-1 text-xs font-medium capitalize ${
-                statusFilter === st
-                  ? "bg-slate-900 text-white"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {st}
-            </button>
-          ))}
-        </div>
-      </div>
+      <div className="flex flex-col gap-6">
+        {persona === "mentor" && scopedBatches.length > 0 && (
+          <div className="order-2 md:order-1 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="bento-surface rounded-2xl p-5 transition-shadow duration-200 hover:shadow-bento-hover">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                  Total Students
+                </p>
+                <p className="mt-2 font-mono text-2xl font-semibold tabular-nums tracking-tight text-slate-900">
+                  {mentorStats.totalStudents}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Across {scopedBatches.length} {scopedBatches.length === 1 ? "batch" : "batches"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-2.5 text-emerald-600">
+                <Users className="h-5 w-5" />
+              </div>
+            </div>
+          </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
+          <div className="bento-surface rounded-2xl p-5 transition-shadow duration-200 hover:shadow-bento-hover space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                  Avg Attendance
+                </p>
+                <p className="mt-2 font-mono text-2xl font-semibold tabular-nums tracking-tight text-slate-900">
+                  {mentorStats.avgAttendance !== null ? `${mentorStats.avgAttendance}%` : "—"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-violet-100 bg-violet-50 p-2.5 text-violet-600">
+                <CalendarCheck className="h-5 w-5" />
+              </div>
+            </div>
+            {mentorStats.avgAttendance !== null && (
+              <AnimatedProgressBar percent={mentorStats.avgAttendance} tone="violet" />
+            )}
+          </div>
+
+          <div className="bento-surface rounded-2xl p-5 transition-shadow duration-200 hover:shadow-bento-hover space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                  Curriculum Completion
+                </p>
+                <p className="mt-2 font-mono text-2xl font-semibold tabular-nums tracking-tight text-slate-900">
+                  {mentorStats.avgCompletion !== null ? `${mentorStats.avgCompletion}%` : "—"}
+                </p>
+              </div>
+              <div className="rounded-xl border border-blue-100 bg-blue-50 p-2.5 text-blue-600">
+                <TrendingUp className="h-5 w-5" />
+              </div>
+            </div>
+            {mentorStats.avgCompletion !== null && (
+              <AnimatedProgressBar percent={mentorStats.avgCompletion} tone="indigo" />
+            )}
+          </div>
+
+          <div className="bento-surface rounded-2xl p-5 transition-shadow duration-200 hover:shadow-bento-hover">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+                  Pending Actions
+                </p>
+                <p className="mt-2 font-mono text-2xl font-semibold tabular-nums tracking-tight text-slate-900">
+                  {mentorStats.totalPending}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {mentorStats.pendingLogs} logbooks · {mentorStats.pendingSubs} submissions · {mentorStats.unreadDoubts} messages
+                </p>
+              </div>
+              <div className="rounded-xl border border-amber-100 bg-amber-50 p-2.5 text-amber-600">
+                <ClipboardCheck className="h-5 w-5" />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {persona === "admin" && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 max-w-md">
+            <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              id="batches-search"
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search batches by name, code, or pathway..."
+              aria-label="Search batches"
+              className="w-full rounded-full border border-slate-200 bg-white py-2 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm focus:border-indigo-400"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { key: "all", label: "All", count: counts.all },
+                { key: "active", label: "Active", count: counts.active },
+                { key: "upcoming", label: "Upcoming", count: counts.upcoming },
+                { key: "completed", label: "Completed", count: counts.completed },
+              ] as const
+            ).map((chip) => {
+              const active = statusFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => setStatusFilter(chip.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] ${
+                    active
+                      ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                      : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                  }`}
+                >
+                  {chip.label}
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                      active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {chip.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="order-1 md:order-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {filtered.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">{emptyMessage}</div>
+          <div className="p-10 text-center space-y-2">
+            <Layers className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="text-sm font-medium text-slate-700">{emptyMessage}</p>
+          </div>
         ) : (
           filtered.map((batch) => {
             const mentorName =
@@ -106,10 +346,10 @@ export const BatchesScreen: React.FC = () => {
               <Link
                 key={batch.id}
                 to={`/batches/${batch.id}`}
-                className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-5 py-4 transition-colors hover:bg-slate-50"
+                className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-5 py-4 transition-all hover:bg-slate-50 active:scale-[0.995]"
               >
-                <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
                     <Layers className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -121,13 +361,13 @@ export const BatchesScreen: React.FC = () => {
                       {batch.pathway} · Mentor: {mentorName}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
-                      {batch.schedule} · {count} {count === 1 ? "student" : "students"}
+                      {batch.schedule} · <span className="font-mono tabular-nums">{count}</span> {count === 1 ? "student" : "students"}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3 shrink-0 pt-2 sm:pt-0">
-                  <span className="hidden sm:inline-flex text-xs font-medium text-slate-500">
-                    {count} / {batch.capacity ?? 45} students
+                  <span className="hidden sm:inline-flex font-mono text-xs font-medium tabular-nums text-slate-500">
+                    {count} / {batch.capacity ?? 45}
                   </span>
                   <ChevronRight className="h-4 w-4 text-slate-400" />
                 </div>
@@ -135,6 +375,7 @@ export const BatchesScreen: React.FC = () => {
             );
           })
         )}
+      </div>
       </div>
     </div>
   );

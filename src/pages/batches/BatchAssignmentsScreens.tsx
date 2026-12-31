@@ -29,30 +29,43 @@ export const AssignmentsListScreen: React.FC = () => {
         }
       />
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {list.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">No assignments created yet.</div>
+          <div className="p-10 text-center space-y-2">
+            <ClipboardCheck className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="text-sm font-medium text-slate-700">No assignments created yet</p>
+            <p className="text-xs text-slate-500">Create your first task or lab for this cohort.</p>
+          </div>
         ) : (
           list.map((asg) => {
             const subCount = submissions.filter((s) => s.assignmentId === asg.id).length;
+            const pendingCount = submissions.filter(
+              (s) => s.assignmentId === asg.id && s.status === "pending"
+            ).length;
             return (
               <Link
                 key={asg.id}
                 to={`/batches/${batch.id}/assignments/${asg.id}`}
-                className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
+                className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5 transition-all hover:bg-slate-50 active:scale-[0.995]"
               >
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600 border border-violet-100">
                     <ClipboardCheck className="h-5 w-5" />
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">{asg.title}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">{asg.title}</p>
                     <p className="text-xs text-slate-500">
-                      Due {asg.dueDate} · Max {asg.maxMarks} marks · {subCount} submission(s)
+                      Due <span className="font-mono">{asg.dueDate}</span> · Max{" "}
+                      <span className="font-mono">{asg.maxMarks}</span> ·{" "}
+                      <span className="font-mono">{subCount}</span>{" "}
+                      {subCount === 1 ? "submission" : "submissions"}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2 shrink-0">
+                  {pendingCount > 0 && (
+                    <StatusBadge label={`${pendingCount} to review`} tone="warning" />
+                  )}
                   <StatusBadge label={asg.status} tone="success" />
                   <ChevronRight className="h-4 w-4 text-slate-400" />
                 </div>
@@ -67,7 +80,7 @@ export const AssignmentsListScreen: React.FC = () => {
 
 export const CreateNewAssignmentScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, createAssignment } = useLmsStore();
+  const { batches, createAssignment, createBroadcast } = useLmsStore();
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
 
@@ -76,10 +89,26 @@ export const CreateNewAssignmentScreen: React.FC = () => {
   const [maxMarks, setMaxMarks] = useState(100);
   const [description, setDescription] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
+  const [notifyStudents, setNotifyStudents] = useState(true);
+  const [customMessage, setCustomMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
+
+  const defaultNotificationTitle = `New Assignment: ${title.trim() || "Assignment"}`;
+  const defaultNotificationBody = [
+    `📝 New Assignment Posted — ${batch.name}`,
+    ``,
+    `Title: ${title.trim() || "[Assignment Title]"}`,
+    `Due Date: ${dueDate || "[Due Date]"}`,
+    `Max Marks: ${maxMarks}`,
+    ...(attachmentUrl.trim() ? [`Brief / Link: ${attachmentUrl.trim()}`] : []),
+    ...(description.trim() ? [``, description.trim()] : []),
+    ``,
+    `Please submit before the deadline!`,
+  ].join("\n");
+  const notificationBody = customMessage ?? defaultNotificationBody;
 
   return (
     <div className="max-w-xl space-y-6">
@@ -100,6 +129,17 @@ export const CreateNewAssignmentScreen: React.FC = () => {
               description,
               attachmentUrl: attachmentUrl.trim() || undefined,
             });
+            if (notifyStudents && notificationBody.trim()) {
+              try {
+                await createBroadcast(batch.id, {
+                  title: defaultNotificationTitle,
+                  message: notificationBody.trim(),
+                  channel: "In-App + Telegram",
+                });
+              } catch {
+                // Assignment is already created; do not block navigation if broadcast fails
+              }
+            }
             navigate(`/batches/${batch.id}/assignments/${created.id}`);
           } catch (err: any) {
             setErrorMsg(err?.message || "Failed to create assignment.");
@@ -171,6 +211,46 @@ export const CreateNewAssignmentScreen: React.FC = () => {
             placeholder="Clear acceptance criteria..."
             className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
+        </div>
+        <div className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
+          <div className="flex items-center justify-between gap-3">
+            <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifyStudents}
+                onChange={(e) => setNotifyStudents(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 shrink-0"
+              />
+              <span>
+                <strong className="text-slate-900">Notify students (In-App + Telegram)</strong>
+                <br />
+                Sends a broadcast alert with assignment details and due date to this batch.
+              </span>
+            </label>
+            {notifyStudents && customMessage !== null && (
+              <button
+                type="button"
+                onClick={() => setCustomMessage(null)}
+                className="shrink-0 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700"
+              >
+                Reset template
+              </button>
+            )}
+          </div>
+          {notifyStudents && (
+            <div>
+              <label htmlFor="asg-notify-template" className="sr-only">
+                Notification template
+              </label>
+              <textarea
+                id="asg-notify-template"
+                rows={7}
+                value={notificationBody}
+                onChange={(e) => setCustomMessage(e.target.value)}
+                className="w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-800 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </div>
+          )}
         </div>
         <div className="flex items-center justify-end gap-2.5 pt-2">
           <Link
@@ -293,28 +373,42 @@ export const AssignmentSubmissionsListScreen: React.FC = () => {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => switchTab("submitted")}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] ${
               tab === "submitted"
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:bg-slate-100"
+                ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
             }`}
           >
-            Submitted ({list.length})
+            Submitted
+            <span
+              className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                tab === "submitted" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {list.length}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => switchTab("not_submitted")}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] ${
               tab === "not_submitted"
-                ? "bg-slate-900 text-white"
-                : "text-slate-600 hover:bg-slate-100"
+                ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
             }`}
           >
-            Not Submitted ({notSubmitted.length})
+            Not Submitted
+            <span
+              className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                tab === "not_submitted" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+              }`}
+            >
+              {notSubmitted.length}
+            </span>
           </button>
         </div>
 

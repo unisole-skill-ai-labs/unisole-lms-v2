@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import mockProdSeed from "@/data/mockProdSeed.json";
 import mockMentorContent from "@/data/mockMentorContent.json";
 import {
@@ -1229,14 +1229,13 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (!USE_MOCK_DATA) {
       const res = await v2Api.createLecture(batchId, {
         title: input.title.trim(),
+        classLink: cleanClassLink,
         videoUrl: input.videoUrl?.trim() || undefined,
         durationMinutes: input.durationMins,
+        date: input.date || undefined,
         description: input.description?.trim() || undefined,
       });
-      const created: Lecture = {
-        ...mapApiLecture(res.lecture, batchId),
-        classLink: cleanClassLink,
-      };
+      const created = mapApiLecture(res.lecture, batchId);
       setLectures((prev) => [created, ...prev]);
       return created;
     }
@@ -1268,12 +1267,20 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const res = await v2Api.updateLectureVideoUrl(batchId, lectureId, clean || null);
       const nextUrl = res.lecture?.videoUrl ? String(res.lecture.videoUrl) : "";
       setLectures((prev) =>
-        prev.map((l) => (l.id === lectureId ? { ...l, videoUrl: nextUrl } : l))
+        prev.map((l) =>
+          l.id === lectureId
+            ? { ...l, videoUrl: nextUrl || undefined, status: nextUrl ? "completed" : "scheduled" }
+            : l
+        )
       );
       return;
     }
     setLectures((prev) =>
-      prev.map((l) => (l.id === lectureId ? { ...l, videoUrl: clean } : l))
+      prev.map((l) =>
+        l.id === lectureId
+          ? { ...l, videoUrl: clean || undefined, status: clean ? "completed" : "scheduled" }
+          : l
+      )
     );
   };
 
@@ -1402,6 +1409,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         .reviewSubmission(asg.batchId, submissionId, {
           reviewStatus: apiStatus,
           adminComment: revisionNote,
+          ...(marks !== undefined ? { marks } : {}),
         })
         .catch((err: any) => {
           setApiError(err?.message || "Failed to save submission review.");
@@ -1505,11 +1513,12 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         message: input.message.trim(),
         channel: input.channel,
       });
+      const senderLabel = authUser?.name || (persona === "mentor" ? "Mentor" : "Admin");
       const mapped = mapApiBroadcast(
         {
           ...res.broadcast,
           channel: input.channel,
-          sentBy: authUser?.name || "Admin",
+          sentBy: senderLabel,
           deliveredCount: res.broadcast?.deliveredCount ?? count,
         },
         batchId
@@ -1531,49 +1540,69 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return created;
   };
 
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const broadcastsRef = useRef(broadcasts);
+  broadcastsRef.current = broadcasts;
+
   const markThreadRead = useCallback(
     (batchId: string, studentId: string, readerRole: "student" | "mentor" | "admin") => {
+      const hasUnread = messagesRef.current.some((m) => {
+        if (m.batchId !== batchId || m.studentId !== studentId) return false;
+        const isIncoming =
+          readerRole === "student" ? m.senderRole !== "student" : m.senderRole === "student";
+        return isIncoming && m.status !== "read";
+      });
+      if (!hasUnread) return;
       const nowIso = new Date().toISOString();
-      setMessages((prev) => {
-        let changed = false;
-        const next = prev.map((m) => {
+      setMessages((prev) =>
+        prev.map((m) => {
           if (m.batchId !== batchId || m.studentId !== studentId) return m;
           const isIncoming =
             readerRole === "student" ? m.senderRole !== "student" : m.senderRole === "student";
           if (!isIncoming || m.status === "read") return m;
-          changed = true;
           return {
             ...m,
             status: "read" as const,
             deliveredAt: m.deliveredAt || nowIso,
             readAt: nowIso,
           };
-        });
-        return changed ? next : prev;
-      });
+        })
+      );
+      if (!USE_MOCK_DATA) {
+        if (readerRole === "student") {
+          v2Api.markStudentChatRead(batchId).catch(() => {});
+        } else {
+          const ch = readerRole === "admin" ? undefined : "MENTOR";
+          v2Api.markBatchThreadRead(batchId, studentId, ch).catch(() => {});
+        }
+      }
     },
     []
   );
 
   const markBroadcastRead = useCallback((broadcastId: string, studentId: string) => {
     if (!studentId) return;
+    const target = broadcastsRef.current.find((b) => b.id === broadcastId);
+    if (!target) return;
+    if ((target.readReceipts || []).some((r) => r.studentId === studentId)) return;
     const nowIso = new Date().toISOString();
-    setBroadcasts((prev) => {
-      let changed = false;
-      const next = prev.map((b) => {
+    setBroadcasts((prev) =>
+      prev.map((b) => {
         if (b.id !== broadcastId) return b;
         const existing = b.readReceipts || [];
         if (existing.some((r) => r.studentId === studentId)) return b;
-        changed = true;
         const updatedReceipts = [...existing, { studentId, readAt: nowIso }];
         return {
           ...b,
           readReceipts: updatedReceipts,
           seenCount: Math.max((b.seenCount || 0) + 1, updatedReceipts.length),
         };
-      });
-      return changed ? next : prev;
-    });
+      })
+    );
+    if (!USE_MOCK_DATA) {
+      v2Api.markStudentAnnouncementRead(broadcastId).catch(() => {});
+    }
   }, []);
 
   const submitAssignment = (

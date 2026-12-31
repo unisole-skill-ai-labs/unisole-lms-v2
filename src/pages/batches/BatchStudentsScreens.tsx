@@ -63,7 +63,7 @@ export const BatchStudentsListScreen: React.FC = () => {
       />
 
       <div className="relative max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+        <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
         <input
           id="batch-students-search"
           type="text"
@@ -71,47 +71,60 @@ export const BatchStudentsListScreen: React.FC = () => {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search students by name, roll number, or college..."
           aria-label="Search students"
-          className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
+          className="w-full rounded-full border border-slate-200 bg-white py-2 pl-10 pr-4 text-sm shadow-sm focus:border-indigo-400"
         />
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {list.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">No students in this batch.</div>
+          <div className="p-10 text-center space-y-2">
+            <User className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="text-sm font-medium text-slate-700">No students in this batch</p>
+            <p className="text-xs text-slate-500">Try a different search query.</p>
+          </div>
         ) : (
           list.map((stu) => (
             <Link
               key={stu.id}
               to={`/batches/${batch.id}/students/${stu.id}`}
-              className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
+              className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-4 sm:px-5 transition-all hover:bg-slate-50 active:scale-[0.995]"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-                  <User className="h-5 w-5" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-semibold text-emerald-700 border border-emerald-100">
+                  {stu.name
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((w) => w[0]?.toUpperCase() || "")
+                    .join("") || "S"}
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate text-sm font-semibold text-slate-900">{stu.name}</p>
-                    <StatusBadge label={stu.rollNumber} tone="neutral" />
+                    <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-700">
+                      {stu.rollNumber}
+                    </span>
                   </div>
                   <p className="truncate text-xs text-slate-500">{stu.collegeName}</p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-                <StatusBadge
-                  label={stu.attendanceRate !== null ? `Att ${stu.attendanceRate}%` : "Att —"}
-                  tone="violet"
-                />
-                <StatusBadge
-                  label={stu.assignmentScoreAvg !== null ? `Score ${stu.assignmentScoreAvg}%` : "Score —"}
-                  tone="info"
-                />
-                <StatusBadge label={`${stu.logbookHours}h Logbook`} tone="success" />
-                <StatusBadge
-                  label={stu.telegramVerified ? "TG Linked" : "TG Pending"}
-                  tone={stu.telegramVerified ? "success" : "warning"}
-                />
-                <ChevronRight className="h-4 w-4 text-slate-400" />
+              <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 pl-[54px] sm:pl-0 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <StatusBadge
+                    label={stu.attendanceRate !== null ? `Att ${stu.attendanceRate}%` : "Att —"}
+                    tone="violet"
+                  />
+                  <StatusBadge
+                    label={stu.assignmentScoreAvg !== null ? `Score ${stu.assignmentScoreAvg}%` : "Score —"}
+                    tone="info"
+                  />
+                  <StatusBadge label={`${stu.logbookHours}h`} tone="success" />
+                  <StatusBadge
+                    label={stu.telegramVerified ? "TG Linked" : "TG Pending"}
+                    tone={stu.telegramVerified ? "success" : "warning"}
+                  />
+                </div>
+                <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
               </div>
             </Link>
           ))

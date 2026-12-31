@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { BookOpen, ChevronRight, ExternalLink, FileText, Loader2, Pencil, Plus, Search, Trash2, Upload, Video } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { BackLink, PageHeader, StatCard, StatusBadge } from "@/components/ui/Primitives";
+import { VideoPlayer } from "@/components/lms/VideoPlayer";
 import { useLmsStore } from "@/data/mockDb";
 import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 
@@ -19,15 +20,28 @@ export const BatchLecturesListScreen: React.FC = () => {
   const [query, setQuery] = useState("");
   const batch = batches.find((b) => b.id === batchId);
 
+  const batchLectures = useMemo(
+    () => lectures.filter((l) => l.batchId === batchId),
+    [lectures, batchId]
+  );
+  const lecCounts = useMemo(() => {
+    let scheduled = 0;
+    let completed = 0;
+    for (const l of batchLectures) {
+      if (l.status === "completed") completed += 1;
+      else scheduled += 1;
+    }
+    return { all: batchLectures.length, scheduled, completed };
+  }, [batchLectures]);
+
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return lectures.filter((l) => {
-      if (l.batchId !== batchId) return false;
+    return batchLectures.filter((l) => {
       if (filter !== "all" && l.status !== filter) return false;
       if (q && !l.title.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [lectures, batchId, filter, query]);
+  }, [batchLectures, filter, query]);
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
@@ -50,7 +64,7 @@ export const BatchLecturesListScreen: React.FC = () => {
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+          <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
           <input
             id="lectures-search"
             type="text"
@@ -58,45 +72,66 @@ export const BatchLecturesListScreen: React.FC = () => {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search lectures..."
             aria-label="Search lectures"
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
+            className="w-full rounded-full border border-slate-200 bg-white py-2 pl-10 pr-4 text-sm shadow-sm focus:border-indigo-400"
           />
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 self-start sm:self-auto">
-          {(["all", "scheduled", "completed"] as const).map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => setFilter(st)}
-              className={`rounded-md px-3 py-1 text-xs font-medium capitalize ${
-                filter === st ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              {st}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { key: "all", label: "All", count: lecCounts.all },
+              { key: "scheduled", label: "Scheduled", count: lecCounts.scheduled },
+              { key: "completed", label: "Completed", count: lecCounts.completed },
+            ] as const
+          ).map((chip) => {
+            const active = filter === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => setFilter(chip.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all active:scale-[0.98] ${
+                  active
+                    ? "border-indigo-600 bg-indigo-600 text-white shadow-sm"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                }`}
+              >
+                {chip.label}
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {chip.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
+      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {list.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            No lectures linked to this batch pathway yet.
+          <div className="p-10 text-center space-y-2">
+            <BookOpen className="mx-auto h-8 w-8 text-slate-300" />
+            <p className="text-sm font-medium text-slate-700">No lectures found</p>
+            <p className="text-xs text-slate-500">Schedule a session or adjust your filter.</p>
           </div>
         ) : (
           list.map((lec) => (
             <Link
               key={lec.id}
               to={`/batches/${batch.id}/lectures/${lec.id}`}
-              className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
+              className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5 hover:bg-slate-50 active:scale-[0.995] transition-all"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
                   <BookOpen className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-slate-900">{lec.title}</p>
                   <p className="text-xs text-slate-500">
-                    {lec.date} · {lec.time} · {lec.durationMins} mins
+                    <span className="font-mono">{lec.date}</span> · {lec.time} ·{" "}
+                    <span className="font-mono">{lec.durationMins}</span> mins
                   </p>
                 </div>
               </div>
@@ -522,15 +557,18 @@ export const LectureDetailsScreen: React.FC = () => {
             </div>
           </form>
         ) : lecture.videoUrl ? (
-          <a
-            href={lecture.videoUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 break-all text-sm text-indigo-600 hover:underline"
-          >
-            {lecture.videoUrl}
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-          </a>
+          <div className="space-y-3 pt-1">
+            <VideoPlayer url={lecture.videoUrl} title={lecture.title} />
+            <a
+              href={lecture.videoUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 break-all text-xs font-medium text-indigo-600 hover:underline"
+            >
+              {lecture.videoUrl}
+              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            </a>
+          </div>
         ) : (
           <p className="text-sm text-slate-600">
             No video link yet. Add the recording link after class — students will only see the video button once a link is added.

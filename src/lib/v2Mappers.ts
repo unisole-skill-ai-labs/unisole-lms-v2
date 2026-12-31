@@ -188,20 +188,26 @@ export function mapApiLecture(raw: any, batchId: string): Lecture {
       : raw.durationSeconds
       ? Math.round(Number(raw.durationSeconds) / 60)
       : 0;
-  const createdAt = String(raw.createdAt || new Date().toISOString());
-  const d = new Date(createdAt);
+  const rawDateStr = String(raw.scheduledAt || raw.createdAt || new Date().toISOString());
+  const d = new Date(rawDateStr);
+  const rawVideoUrl = raw.videoUrl ? String(raw.videoUrl) : undefined;
+  const rawClassLink = raw.classLink || raw.meetingLink ? String(raw.classLink || raw.meetingLink) : undefined;
+  const isPendingRecording =
+    !rawVideoUrl && String(raw.videoStatus || "").toUpperCase() === "PENDING";
+  const isDraft = String(raw.status || "PUBLISHED").toUpperCase() === "DRAFT";
   return {
     id: String(raw.id),
     batchId,
     title: String(raw.title || "Untitled Lecture"),
     description: raw.description ? String(raw.description) : undefined,
-    videoUrl: raw.videoUrl ? String(raw.videoUrl) : undefined,
-    date: Number.isNaN(d.getTime()) ? createdAt.slice(0, 10) : createdAt.slice(0, 10),
+    classLink: rawClassLink,
+    videoUrl: rawVideoUrl,
+    date: Number.isNaN(d.getTime()) ? rawDateStr.slice(0, 10) : rawDateStr.slice(0, 10),
     time: Number.isNaN(d.getTime())
       ? "—"
       : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     durationMins,
-    status: String(raw.status || "PUBLISHED").toUpperCase() === "DRAFT" ? "scheduled" : "completed",
+    status: isDraft || isPendingRecording ? "scheduled" : "completed",
     hasTranscript: Boolean(raw.hasTranscript),
     transcriptSummary: raw.transcriptSummary ? String(raw.transcriptSummary) : undefined,
     attendanceCount:
@@ -239,12 +245,13 @@ export function mapApiMaterial(raw: any, batchId: string): StudyMaterial {
 }
 
 export function mapApiAssignment(raw: any, batchId: string): Assignment {
+  const maxMarks = Number(raw.maxMarks ?? raw.assignmentAttachment?.maxMarks ?? 100);
   return {
     id: String(raw.id),
     batchId,
     title: String(raw.title || "Assignment"),
     dueDate: raw.deadlineAt ? String(raw.deadlineAt).slice(0, 10) : "Open",
-    maxMarks: 100,
+    maxMarks: Number.isFinite(maxMarks) && maxMarks > 0 ? maxMarks : 100,
     description: String(raw.description || "Complete the assigned task and submit your work."),
     status: "published",
     submissionCount:
@@ -273,6 +280,10 @@ export function mapApiSubmission(raw: any): AssignmentSubmission {
     submittedAt: formatTimestamp(raw.submittedAt || raw.createdAt),
     artifactUrl: firstLink || String(raw.text || "—"),
     text: raw.text ? String(raw.text) : undefined,
+    marks:
+      raw.marks !== null && raw.marks !== undefined && Number.isFinite(Number(raw.marks))
+        ? Number(raw.marks)
+        : undefined,
     status,
     revisionNote: raw.adminComment ? String(raw.adminComment) : undefined,
   };
@@ -315,6 +326,12 @@ export function mapApiMessage(
   const iso = String(raw.sentAt || raw.created_at || "");
   const rawRole = String(raw.senderRole || raw.sender_role || "").toLowerCase();
   const rawChannel = String(raw.channel || "MENTOR").toLowerCase();
+  const rawStatus = String(raw.status || "").toLowerCase();
+  const status: ChatMessage["status"] = raw.readAt || rawStatus === "read"
+    ? "read"
+    : raw.deliveredAt || rawStatus === "delivered"
+    ? "delivered"
+    : "sent";
   return {
     id: String(raw.id || `msg_${Date.now()}`),
     batchId: String(raw.batchId || raw.batch_id || fallbackBatchId),
@@ -326,11 +343,15 @@ export function mapApiMessage(
     attachmentLabel: raw.attachmentLabel || raw.attachment_label || undefined,
     sentAt: iso ? formatTimestamp(iso) : "Just now",
     sentAtIso: iso || new Date().toISOString(),
+    status,
+    deliveredAt: raw.deliveredAt ? String(raw.deliveredAt) : undefined,
+    readAt: raw.readAt ? String(raw.readAt) : undefined,
   };
 }
 
 export function mapApiBroadcast(raw: any, fallbackBatchId: string): Broadcast {
   const iso = String(raw.sentAt || raw.created_at || new Date().toISOString());
+  const readReceipts = Array.isArray(raw.readReceipts) ? raw.readReceipts : [];
   return {
     id: String(raw.id || `bcast_${Date.now()}`),
     batchId: String(raw.batchId || raw.batch_id || fallbackBatchId),
@@ -341,5 +362,7 @@ export function mapApiBroadcast(raw: any, fallbackBatchId: string): Broadcast {
     sentAt: formatTimestamp(iso),
     sentBy: String(raw.sentBy || raw.sender_name || "Admin"),
     deliveredCount: Number(raw.deliveredCount ?? raw.delivered_count ?? 0),
+    seenCount: Number(raw.seenCount ?? readReceipts.length ?? 0),
+    readReceipts,
   };
 }

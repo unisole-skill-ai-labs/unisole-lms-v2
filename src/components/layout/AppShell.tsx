@@ -45,6 +45,9 @@ export const AppShell: React.FC = () => {
     batches,
     broadcasts,
     messages,
+    logs,
+    assignments,
+    submissions,
     markBroadcastRead,
     markThreadRead,
     activeMentorId,
@@ -166,9 +169,87 @@ export const AppShell: React.FC = () => {
     return [...mentorMsgItems, ...announcementItems].slice(0, 8);
   }, [persona, currentStudent?.batchId, currentStudent?.id, broadcasts, messages]);
 
+  const mentorBatchesForNotif = useMemo(
+    () =>
+      isMockMode && persona === "mentor" && authUser?.id
+        ? batches.filter((b) => b.mentorId === authUser.id)
+        : batches,
+    [isMockMode, persona, authUser?.id, batches]
+  );
+
+  const mentorNotifications = useMemo(() => {
+    if (persona !== "mentor") return [];
+    const batchIds = new Set(mentorBatchesForNotif.map((b) => b.id));
+    const batchMap = new Map(mentorBatchesForNotif.map((b) => [b.id, b.name]));
+    const studentMap = new Map(students.map((s) => [s.id, s.name]));
+
+    const unreadMsgItems = messages
+      .filter(
+        (m) =>
+          batchIds.has(m.batchId) &&
+          m.senderRole === "student" &&
+          (m.channel || "mentor") === "mentor" &&
+          m.status !== "read"
+      )
+      .sort((a, b) => (b.sentAtIso || "").localeCompare(a.sentAtIso || ""))
+      .slice(0, 5)
+      .map((m) => ({
+        id: m.id,
+        kind: "message" as const,
+        batchId: m.batchId,
+        studentId: m.studentId,
+        title: `${m.senderName}: ${m.text}`,
+        subtitle: `${batchMap.get(m.batchId) || "Batch"} · ${m.sentAt}`,
+        isUnread: true,
+        to: `/batches/${m.batchId}/inbox/students/${m.studentId}`,
+      }));
+
+    const pendingLogItems = logs
+      .filter((l) => batchIds.has(l.batchId) && l.status === "pending")
+      .slice(0, 3)
+      .map((l) => ({
+        id: l.id,
+        kind: "logbook" as const,
+        batchId: l.batchId,
+        studentId: l.studentId,
+        title: `Logbook pending: ${studentMap.get(l.studentId) || "Student"}`,
+        subtitle: `${l.date} · ${l.hours} hrs`,
+        isUnread: true,
+        to: `/batches/${l.batchId}/logbooks/${l.studentId}/logs/${l.id}`,
+      }));
+
+    const asgMap = new Map(assignments.map((a) => [a.id, a]));
+    const pendingSubItems = submissions
+      .filter((s) => {
+        const asg = asgMap.get(s.assignmentId);
+        return asg && batchIds.has(asg.batchId) && s.status === "pending";
+      })
+      .slice(0, 3)
+      .map((s) => {
+        const asg = asgMap.get(s.assignmentId)!;
+        return {
+          id: s.id,
+          kind: "submission" as const,
+          batchId: asg.batchId,
+          studentId: s.studentId,
+          title: `Submission: ${s.studentName || studentMap.get(s.studentId) || "Student"}`,
+          subtitle: `${asg.title} · ${s.submittedAt}`,
+          isUnread: true,
+          to: `/batches/${asg.batchId}/assignments/${asg.id}/submissions/${s.id}`,
+        };
+      });
+
+    return [...unreadMsgItems, ...pendingSubItems, ...pendingLogItems].slice(0, 8);
+  }, [persona, mentorBatchesForNotif, students, messages, logs, assignments, submissions]);
+
   const unreadCount = useMemo(
-    () => studentNotifications.filter((n) => n.isUnread).length,
-    [studentNotifications]
+    () =>
+      persona === "student"
+        ? studentNotifications.filter((n) => n.isUnread).length
+        : persona === "mentor"
+        ? mentorNotifications.length
+        : 0,
+    [persona, studentNotifications, mentorNotifications]
   );
 
   const markNoticeRead = (notice: { id: string; kind: "announcement" | "mentor" }) => {
@@ -213,9 +294,9 @@ export const AppShell: React.FC = () => {
   const routeBatchId =
     routeBatchMatch && routeBatchMatch[1] !== "new" ? routeBatchMatch[1] : undefined;
   const activeMentorBatchId =
-    (routeBatchId && mentorBatches.some((b) => b.id === routeBatchId)
+    routeBatchId && mentorBatches.some((b) => b.id === routeBatchId)
       ? routeBatchId
-      : undefined) || mentorBatches[0]?.id;
+      : undefined;
   const mentorNav: NavItem[] = [
     { to: "/batches", label: "My Batches", shortLabel: "Batches", icon: <Layers className="h-4 w-4" />, end: true },
     ...(activeMentorBatchId
@@ -251,7 +332,11 @@ export const AppShell: React.FC = () => {
           studentNav[5], // Mentor Chat
         ]
       : navItems.slice(0, 5);
-  const hideMobileBottomNav = /^\/student\/lectures\/[^/]+$/.test(location.pathname);
+  const hideMobileBottomNav =
+    bottomNavItems.length <= 1 ||
+    /^\/student\/lectures\/[^/]+$/.test(location.pathname) ||
+    /^\/batches\/[^/]+\/inbox\/students\/[^/]+$/.test(location.pathname) ||
+    /^\/batches\/[^/]+\/lectures\/[^/]+$/.test(location.pathname);
 
   const portalLabel = isSupervisor
     ? "Supervisor Portal"
@@ -454,21 +539,23 @@ export const AppShell: React.FC = () => {
         {/* Sticky Frosted Glass Header */}
         <header className="glass-bar no-print sticky top-0 z-30 flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Open navigation menu"
-              className="inline-flex md:hidden items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-700 shadow-sm hover:bg-slate-50 shrink-0"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
+            {!(persona === "mentor" && !activeMentorBatchId) && (
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Open navigation menu"
+                className="inline-flex md:hidden items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-700 shadow-sm hover:bg-slate-50 shrink-0"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+            )}
             <p className="truncate text-xs font-medium text-slate-500 md:hidden">
               {portalLabel}
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {persona === "student" && (
+            {(persona === "student" || persona === "mentor") && (
               <div className="relative" ref={notifMenuRef}>
                 <button
                   type="button"
@@ -504,7 +591,7 @@ export const AppShell: React.FC = () => {
                             </span>
                           )}
                         </p>
-                        {unreadCount > 0 && (
+                        {persona === "student" && unreadCount > 0 && (
                           <button
                             type="button"
                             onClick={markAllNoticesRead}
@@ -517,60 +604,123 @@ export const AppShell: React.FC = () => {
                       </div>
 
                       <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
-                        {studentNotifications.length === 0 ? (
-                          <p className="px-4 py-8 text-center text-xs text-slate-500">
-                            You&apos;re all caught up — no notifications yet.
-                          </p>
-                        ) : (
-                          studentNotifications.map((notice) => {
-                            const isUnread = notice.isUnread;
-                            const isMentor = notice.kind === "mentor";
-                            return (
-                              <button
-                                key={`${notice.kind}:${notice.id}`}
-                                type="button"
-                                onClick={() => {
-                                  markNoticeRead(notice);
-                                  setNotifOpen(false);
-                                  navigate(notice.to);
-                                }}
-                                className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-slate-50 ${
-                                  isUnread ? "bg-indigo-50/40" : ""
-                                }`}
-                              >
-                                <div
-                                  className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                                    isMentor
-                                      ? "bg-violet-50 text-violet-600"
-                                      : "bg-amber-50 text-amber-600"
+                        {persona === "student" ? (
+                          studentNotifications.length === 0 ? (
+                            <p className="px-4 py-8 text-center text-xs text-slate-500">
+                              You&apos;re all caught up — no notifications yet.
+                            </p>
+                          ) : (
+                            studentNotifications.map((notice) => {
+                              const isUnread = notice.isUnread;
+                              const isMentor = notice.kind === "mentor";
+                              return (
+                                <button
+                                  key={`${notice.kind}:${notice.id}`}
+                                  type="button"
+                                  onClick={() => {
+                                    markNoticeRead(notice);
+                                    setNotifOpen(false);
+                                    navigate(notice.to);
+                                  }}
+                                  className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition-colors hover:bg-slate-50 ${
+                                    isUnread ? "bg-indigo-50/40" : ""
                                   }`}
                                 >
-                                  {isMentor ? (
+                                  <div
+                                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                                      isMentor
+                                        ? "bg-violet-50 text-violet-600"
+                                        : "bg-amber-50 text-amber-600"
+                                    }`}
+                                  >
+                                    {isMentor ? (
+                                      <MessageSquare className="h-3.5 w-3.5" />
+                                    ) : (
+                                      <Radio className="h-3.5 w-3.5" />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex items-center gap-1.5">
+                                      <span
+                                        className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                                          isMentor
+                                            ? "bg-violet-100 text-violet-700"
+                                            : "bg-amber-100 text-amber-700"
+                                        }`}
+                                      >
+                                        {isMentor ? "Mentor" : "Announcement"}
+                                      </span>
+                                      {isUnread && (
+                                        <span className="h-1.5 w-1.5 rounded-full bg-indigo-600" />
+                                      )}
+                                    </div>
+                                    <p className="mt-1 truncate text-xs font-semibold text-slate-900">
+                                      {notice.title}
+                                    </p>
+                                    <p className="mt-0.5 text-[11px] text-slate-500">
+                                      {notice.subtitle}
+                                    </p>
+                                  </div>
+                                </button>
+                              );
+                            })
+                          )
+                        ) : mentorNotifications.length === 0 ? (
+                          <p className="px-4 py-8 text-center text-xs text-slate-500">
+                            All caught up — no unread doubts or pending reviews.
+                          </p>
+                        ) : (
+                          mentorNotifications.map((item) => {
+                            const badgeTone =
+                              item.kind === "message"
+                                ? "bg-amber-100 text-amber-700"
+                                : item.kind === "submission"
+                                ? "bg-violet-100 text-violet-700"
+                                : "bg-blue-100 text-blue-700";
+                            const iconTone =
+                              item.kind === "message"
+                                ? "bg-amber-50 text-amber-600"
+                                : item.kind === "submission"
+                                ? "bg-violet-50 text-violet-600"
+                                : "bg-blue-50 text-blue-600";
+                            return (
+                              <button
+                                key={`${item.kind}:${item.id}`}
+                                type="button"
+                                onClick={() => {
+                                  if (item.kind === "message") {
+                                    markThreadRead(item.batchId, item.studentId, "mentor");
+                                  }
+                                  setNotifOpen(false);
+                                  navigate(item.to);
+                                }}
+                                className="flex w-full items-start gap-2.5 bg-indigo-50/35 px-4 py-3 text-left transition-colors hover:bg-slate-50"
+                              >
+                                <div className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${iconTone}`}>
+                                  {item.kind === "message" ? (
                                     <MessageSquare className="h-3.5 w-3.5" />
+                                  ) : item.kind === "submission" ? (
+                                    <ClipboardCheck className="h-3.5 w-3.5" />
                                   ) : (
-                                    <Radio className="h-3.5 w-3.5" />
+                                    <GraduationCap className="h-3.5 w-3.5" />
                                   )}
                                 </div>
                                 <div className="min-w-0 flex-1">
                                   <div className="flex items-center gap-1.5">
-                                    <span
-                                      className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
-                                        isMentor
-                                          ? "bg-violet-100 text-violet-700"
-                                          : "bg-amber-100 text-amber-700"
-                                      }`}
-                                    >
-                                      {isMentor ? "Mentor" : "Announcement"}
+                                    <span className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${badgeTone}`}>
+                                      {item.kind === "message"
+                                        ? "Doubt"
+                                        : item.kind === "submission"
+                                        ? "Submission"
+                                        : "Logbook"}
                                     </span>
-                                    {isUnread && (
-                                      <span className="h-1.5 w-1.5 rounded-full bg-indigo-600" />
-                                    )}
+                                    <span className="h-1.5 w-1.5 rounded-full bg-indigo-600" />
                                   </div>
                                   <p className="mt-1 truncate text-xs font-semibold text-slate-900">
-                                    {notice.title}
+                                    {item.title}
                                   </p>
                                   <p className="mt-0.5 text-[11px] text-slate-500">
-                                    {notice.subtitle}
+                                    {item.subtitle}
                                   </p>
                                 </div>
                               </button>
@@ -579,28 +729,53 @@ export const AppShell: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-100 bg-slate-50/60">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNotifOpen(false);
-                            navigate("/student/chat");
-                          }}
-                          className="py-2 text-center text-[11px] font-semibold text-violet-600 hover:bg-slate-100/80"
-                        >
-                          Mentor Chat
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNotifOpen(false);
-                            navigate("/student/announcements");
-                          }}
-                          className="py-2 text-center text-[11px] font-semibold text-indigo-600 hover:bg-slate-100/80"
-                        >
-                          Announcements
-                        </button>
-                      </div>
+                      {persona === "student" ? (
+                        <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-100 bg-slate-50/60">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              navigate("/student/chat");
+                            }}
+                            className="py-2 text-center text-[11px] font-semibold text-violet-600 hover:bg-slate-100/80"
+                          >
+                            Mentor Chat
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              navigate("/student/announcements");
+                            }}
+                            className="py-2 text-center text-[11px] font-semibold text-indigo-600 hover:bg-slate-100/80"
+                          >
+                            Announcements
+                          </button>
+                        </div>
+                      ) : activeMentorBatchId ? (
+                        <div className="grid grid-cols-2 divide-x divide-slate-200 border-t border-slate-100 bg-slate-50/60">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              navigate(`/batches/${activeMentorBatchId}/inbox`);
+                            }}
+                            className="py-2 text-center text-[11px] font-semibold text-amber-700 hover:bg-slate-100/80"
+                          >
+                            Open Inbox
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotifOpen(false);
+                              navigate(`/batches/${activeMentorBatchId}/logbooks`);
+                            }}
+                            className="py-2 text-center text-[11px] font-semibold text-indigo-600 hover:bg-slate-100/80"
+                          >
+                            Logbooks
+                          </button>
+                        </div>
+                      ) : null}
                     </motion.div>
                   )}
                 </AnimatePresence>
