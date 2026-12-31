@@ -3,11 +3,13 @@ import { ChevronRight, Layers, Plus, Search } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
+import { isSupervisorUser } from "@/lib/v2Mappers";
 
 export const BatchesScreen: React.FC = () => {
-  const { batches, mentors, students, persona } = useLmsStore();
+  const { batches, mentors, students, persona, authUser, isMockMode, dataLoading } = useLmsStore();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "upcoming" | "completed">("all");
+  const isSupervisor = !isMockMode && persona === "mentor" && isSupervisorUser(authUser);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -22,6 +24,16 @@ export const BatchesScreen: React.FC = () => {
     });
   }, [batches, query, statusFilter]);
 
+  const emptyMessage = dataLoading
+    ? "Loading cohorts..."
+    : query.trim() || statusFilter !== "all"
+    ? "No batches match your current filter."
+    : persona === "mentor"
+    ? isSupervisor
+      ? "No cohorts are currently assigned to your supervision."
+      : "No cohorts are currently assigned to you."
+    : "No batches have been created yet.";
+
   return (
     <div className="space-y-6">
       {persona === "admin" && <BackLink to="/" label="Back to Admin Dashboard" />}
@@ -29,14 +41,16 @@ export const BatchesScreen: React.FC = () => {
         title={persona === "mentor" ? "My Batches" : "Batches"}
         subtitle={
           persona === "mentor"
-            ? "View your assigned cohorts, lectures, assignments, and logbooks."
+            ? isSupervisor
+              ? "Monitor cohorts assigned to your faculty supervision."
+              : "View your assigned cohorts, lectures, assignments, and logbooks."
             : "Manage cohorts, schedules, and jump into batch operations."
         }
         actions={
           persona === "admin" ? (
             <Link
               to="/batches/new"
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700"
             >
               <Plus className="h-4 w-4" />
               Add Batch
@@ -49,14 +63,16 @@ export const BatchesScreen: React.FC = () => {
         <div className="relative flex-1 max-w-md">
           <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
+            id="batches-search"
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search batches by name, code, or pathway..."
-            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            aria-label="Search batches"
+            className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
         </div>
-        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
+        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 self-start sm:self-auto">
           {(["all", "active", "upcoming", "completed"] as const).map((st) => (
             <button
               key={st}
@@ -76,35 +92,36 @@ export const BatchesScreen: React.FC = () => {
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {filtered.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">No batches match your search.</div>
+          <div className="p-8 text-center text-sm text-slate-500">{emptyMessage}</div>
         ) : (
           filtered.map((batch) => {
-            const mentor = mentors.find((m) => m.id === batch.mentorId);
+            const mentorName =
+              batch.mentorName || mentors.find((m) => m.id === batch.mentorId)?.name || "Unassigned";
             const count = students.filter((s) => s.batchId === batch.id).length;
             return (
               <Link
                 key={batch.id}
                 to={`/batches/${batch.id}`}
-                className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-slate-50"
+                className="flex items-start sm:items-center justify-between gap-3 px-4 sm:px-5 py-4 transition-colors hover:bg-slate-50"
               >
-                <div className="flex items-center gap-3.5 min-w-0">
+                <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
                     <Layers className="h-5 w-5" />
                   </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-slate-900">{batch.name}</p>
-                      <StatusBadge label={batch.code} tone="neutral" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-slate-900 leading-snug">{batch.name}</p>
+                      <StatusBadge label={batch.status} tone={batch.status === "active" ? "success" : "neutral"} />
                     </div>
-                    <p className="truncate text-xs text-slate-500">
-                      {batch.pathway} · Mentor: {mentor?.name || "Unassigned"} · {batch.schedule}
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {batch.pathway} · Mentor: {mentorName}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {batch.schedule} · {count} {count === 1 ? "student" : "students"}
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="hidden sm:inline-flex text-xs font-medium text-slate-500">
-                    {count} {count === 1 ? "student" : "students"}
-                  </span>
+                <div className="flex items-center gap-3 shrink-0 pt-2 sm:pt-0">
                   <ChevronRight className="h-4 w-4 text-slate-400" />
                 </div>
               </Link>
@@ -124,26 +141,25 @@ export const AddBatchScreen: React.FC = () => {
   const [pathway, setPathway] = useState("");
   const [schedule, setSchedule] = useState("");
   const [startDate, setStartDate] = useState("2027-01-05");
-
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !code.trim()) return;
+    if (!name.trim()) return;
     setSubmitting(true);
     setErrorMsg("");
     try {
       const created = await addBatch({
         name,
-        code,
+        code: code || name.slice(0, 8),
         pathway: pathway || "Python & AI Agent Development",
         schedule: schedule || "Mon–Fri · 6:00 PM IST",
         startDate,
       });
       navigate(`/batches/${created.id}`);
     } catch (err: any) {
-      setErrorMsg(err?.message || "Failed to create batch");
+      setErrorMsg(err?.message || "Failed to create batch.");
     } finally {
       setSubmitting(false);
     }
@@ -154,7 +170,7 @@ export const AddBatchScreen: React.FC = () => {
       <BackLink to="/batches" label="Back to Batches" />
       <PageHeader
         title="Add Batch"
-        subtitle="Lean MVP form — assign mentors separately under Mentor Management."
+        subtitle="Create a new cohort. Assign mentors separately under Mentor Management."
       />
 
       <form
@@ -162,56 +178,70 @@ export const AddBatchScreen: React.FC = () => {
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
       >
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Batch Name *</label>
+          <label htmlFor="batch-name" className="block text-xs font-semibold text-slate-700">
+            Batch Name *
+          </label>
           <input
+            id="batch-name"
             type="text"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Shimla Winter Cohort — GenAI"
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
           />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Batch Code *</label>
+            <label htmlFor="batch-code" className="block text-xs font-semibold text-slate-700">
+              Batch Code
+            </label>
             <input
+              id="batch-code"
               type="text"
-              required
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="e.g. SML-AI-27"
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm uppercase focus:border-blue-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm uppercase focus:border-indigo-500 focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Start Date</label>
+            <label htmlFor="batch-start" className="block text-xs font-semibold text-slate-700">
+              Start Date
+            </label>
             <input
+              id="batch-start"
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
             />
           </div>
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Pathway / Track</label>
+          <label htmlFor="batch-pathway" className="block text-xs font-semibold text-slate-700">
+            Pathway / Track
+          </label>
           <input
+            id="batch-pathway"
             type="text"
             value={pathway}
             onChange={(e) => setPathway(e.target.value)}
             placeholder="Python & AI Agent Development"
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Class Schedule</label>
+          <label htmlFor="batch-schedule" className="block text-xs font-semibold text-slate-700">
+            Class Schedule
+          </label>
           <input
+            id="batch-schedule"
             type="text"
             value={schedule}
             onChange={(e) => setSchedule(e.target.value)}
             placeholder="Mon–Fri · 6:00 PM IST"
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
 
@@ -229,7 +259,7 @@ export const AddBatchScreen: React.FC = () => {
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50 hover:bg-blue-700"
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50 hover:bg-indigo-700"
           >
             {submitting ? "Creating..." : "Create Batch"}
           </button>
@@ -238,4 +268,3 @@ export const AddBatchScreen: React.FC = () => {
     </div>
   );
 };
-

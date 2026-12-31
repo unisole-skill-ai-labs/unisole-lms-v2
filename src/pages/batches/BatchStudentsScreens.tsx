@@ -1,15 +1,17 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ChevronRight, Eye, Plus, Search, Trash2, User } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatCard, StatusBadge } from "@/components/ui/Primitives";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useLmsStore } from "@/data/mockDb";
 import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
 
 export const BatchStudentsListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students } = useLmsStore();
+  const { batches, students, persona, isMockMode } = useLmsStore();
   const [query, setQuery] = useState("");
   const batch = batches.find((b) => b.id === batchId);
+  const isAdmin = isMockMode || persona === "admin";
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -31,35 +33,39 @@ export const BatchStudentsListScreen: React.FC = () => {
       <BackLink to={`/batches/${batch.id}`} label={`Back to ${batch.name}`} />
       <PageHeader
         title="Batch Students List"
-        subtitle={`${batch.name} · ${list.length} learners`}
+        subtitle={`${batch.name} · ${list.length} ${list.length === 1 ? "learner" : "learners"}`}
         actions={
-          <div className="flex items-center gap-2">
-            <Link
-              to={`/batches/${batch.id}/students/remove`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Remove Student
-            </Link>
-            <Link
-              to={`/batches/${batch.id}/students/add`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
-            >
-              <Plus className="h-4 w-4" />
-              Add Student
-            </Link>
-          </div>
+          isAdmin ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                to={`/batches/${batch.id}/students/remove`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remove Student
+              </Link>
+              <Link
+                to={`/batches/${batch.id}/students/add`}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+              >
+                <Plus className="h-4 w-4" />
+                Add Student
+              </Link>
+            </div>
+          ) : undefined
         }
       />
 
       <div className="relative max-w-md">
         <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
         <input
+          id="batch-students-search"
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search students by name, roll number, or college..."
-          className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-blue-500 focus:outline-none"
+          aria-label="Search students"
+          className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm focus:border-indigo-500 focus:outline-none"
         />
       </div>
 
@@ -78,7 +84,7 @@ export const BatchStudentsListScreen: React.FC = () => {
                   <User className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate text-sm font-semibold text-slate-900">{stu.name}</p>
                     <StatusBadge label={stu.rollNumber} tone="neutral" />
                   </div>
@@ -87,7 +93,7 @@ export const BatchStudentsListScreen: React.FC = () => {
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 <StatusBadge
-                  label={stu.telegramVerified ? "Telegram OK" : "TG Pending"}
+                  label={stu.telegramVerified ? "TG Linked" : "TG Pending"}
                   tone={stu.telegramVerified ? "success" : "warning"}
                 />
                 <ChevronRight className="h-4 w-4 text-slate-400" />
@@ -108,11 +114,13 @@ interface CandidateRow {
   programName: string | null;
   universityRollNumber: string | null;
   selectedPathwayTitle?: string | null;
+  currentBatchNames?: string[];
 }
 
 export const AddStudentToBatchScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, addStudentToBatch, assignExistingStudentsToBatch } = useLmsStore();
+  const { batches, students, addStudentToBatch, assignExistingStudentsToBatch } =
+    useLmsStore();
   const navigate = useNavigate();
   const batch = batches.find((b) => b.id === batchId);
 
@@ -132,6 +140,8 @@ export const AddStudentToBatchScreen: React.FC = () => {
   const [email, setEmail] = useState("");
   const [rollNumber, setRollNumber] = useState("");
   const [collegeName, setCollegeName] = useState("");
+  const [submittingManual, setSubmittingManual] = useState(false);
+  const [manualError, setManualError] = useState("");
 
   useEffect(() => {
     if (!batch) return;
@@ -155,6 +165,9 @@ export const AddStudentToBatchScreen: React.FC = () => {
           collegeName: s.collegeName,
           programName: "BCA",
           universityRollNumber: s.rollNumber,
+          currentBatchNames: batches
+            .filter((b) => b.id === s.batchId)
+            .map((b) => b.name),
         }));
       setCandidates(mockList);
       return;
@@ -183,7 +196,7 @@ export const AddStudentToBatchScreen: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [batch?.id, collegeFilter, programFilter, searchFilter, includeUnpaid, students]);
+  }, [batch?.id, collegeFilter, programFilter, searchFilter, includeUnpaid]);
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
@@ -191,11 +204,8 @@ export const AddStudentToBatchScreen: React.FC = () => {
     candidates.length > 0 && candidates.every((c) => selectedIds.includes(c.userId));
 
   const toggleAll = () => {
-    if (allSelected) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(candidates.map((c) => c.userId));
-    }
+    if (allSelected) setSelectedIds([]);
+    else setSelectedIds(candidates.map((c) => c.userId));
   };
 
   const toggleOne = (id: string) => {
@@ -223,58 +233,60 @@ export const AddStudentToBatchScreen: React.FC = () => {
       <BackLink to={`/batches/${batch.id}/students`} label="Back to Batch Students" />
       <PageHeader
         title="Bulk Add Students to Batch"
-        subtitle={`Filter registered students by College & Program and enroll them into ${batch.name}.`}
+        subtitle={`Filter registered students by college & program and enroll them into ${batch.name}.`}
       />
 
-      {/* Bulk Filter & Multi-Select Picker */}
       <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600">
+            <label htmlFor="bulk-college" className="block text-[11px] font-semibold text-slate-600">
               College Filter
             </label>
             <input
+              id="bulk-college"
               type="text"
               value={collegeFilter}
               onChange={(e) => setCollegeFilter(e.target.value)}
               placeholder="e.g. Sarkaghat, Kotshera..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600">
+            <label htmlFor="bulk-program" className="block text-[11px] font-semibold text-slate-600">
               Program / Course
             </label>
             <input
+              id="bulk-program"
               type="text"
               value={programFilter}
               onChange={(e) => setProgramFilter(e.target.value)}
               placeholder="e.g. BCA, B.Com, B.Sc..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold text-slate-600">
+            <label htmlFor="bulk-search" className="block text-[11px] font-semibold text-slate-600">
               Search Name / Roll / Phone
             </label>
             <input
+              id="bulk-search"
               type="text"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
               placeholder="Search..."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
             />
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allSelected}
                 onChange={toggleAll}
-                className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                className="h-4 w-4 rounded border-slate-300 text-indigo-600"
               />
               Select All ({candidates.length})
             </label>
@@ -283,7 +295,7 @@ export const AddStudentToBatchScreen: React.FC = () => {
                 type="checkbox"
                 checked={includeUnpaid}
                 onChange={(e) => setIncludeUnpaid(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600"
+                className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
               />
               Include unpaid registrations
             </label>
@@ -292,11 +304,9 @@ export const AddStudentToBatchScreen: React.FC = () => {
             type="button"
             disabled={selectedIds.length === 0 || submittingBulk}
             onClick={handleBulkAssign}
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50 hover:bg-blue-700"
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm disabled:opacity-50 hover:bg-indigo-700"
           >
-            {submittingBulk
-              ? "Adding..."
-              : `Add Selected Students (${selectedIds.length})`}
+            {submittingBulk ? "Adding..." : `Add Selected Students (${selectedIds.length})`}
           </button>
         </div>
 
@@ -309,27 +319,28 @@ export const AddStudentToBatchScreen: React.FC = () => {
             <div className="p-6 text-center text-xs text-slate-500">Loading students...</div>
           ) : candidates.length === 0 ? (
             <div className="p-6 text-center text-xs text-slate-500">
-              No matching unassigned students found. Try clearing filters or enabling "Include unpaid".
+              No matching students found. Try clearing filters or enabling &quot;Include unpaid registrations&quot;.
             </div>
           ) : (
             candidates.map((c) => {
               const checked = selectedIds.includes(c.userId);
+              const existingBatches = c.currentBatchNames || [];
               return (
                 <label
                   key={c.userId}
-                  className={`flex items-center justify-between gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 ${
-                    checked ? "bg-blue-50/50" : ""
+                  className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 ${
+                    checked ? "bg-indigo-50/50" : ""
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex items-start sm:items-center gap-3 min-w-0 sm:flex-1">
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggleOne(c.userId)}
-                      className="h-4 w-4 rounded border-slate-300 text-blue-600"
+                      className="mt-0.5 sm:mt-0 h-4 w-4 rounded border-slate-300 text-indigo-600 shrink-0"
                     />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium text-slate-900 break-words">
                         {c.name || "Student"}{" "}
                         {c.universityRollNumber && (
                           <span className="text-xs text-slate-500">
@@ -337,14 +348,24 @@ export const AddStudentToBatchScreen: React.FC = () => {
                           </span>
                         )}
                       </p>
-                      <p className="truncate text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 break-words">
                         {c.collegeName || "College N/A"} · {c.programName || "Program N/A"} ·{" "}
                         {c.phone || ""}
                       </p>
                     </div>
                   </div>
-                  {c.selectedPathwayTitle && (
-                    <StatusBadge label={c.selectedPathwayTitle} tone="info" />
+                  {(existingBatches.length > 0 || c.selectedPathwayTitle) && (
+                    <div className="flex flex-wrap items-center gap-1.5 pl-7 sm:pl-0 sm:shrink-0">
+                      {existingBatches.length > 0 && (
+                        <StatusBadge
+                          label={`In: ${existingBatches[0]}`}
+                          tone="warning"
+                        />
+                      )}
+                      {c.selectedPathwayTitle && (
+                        <StatusBadge label={c.selectedPathwayTitle} tone="info" />
+                      )}
+                    </div>
                   )}
                 </label>
               );
@@ -353,87 +374,112 @@ export const AddStudentToBatchScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Optional Manual Single-Student Fallback */}
       <div>
         <button
           type="button"
           onClick={() => setShowManual((v) => !v)}
-          className="text-xs font-medium text-slate-500 hover:text-slate-900"
+          className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
         >
-          {showManual ? "Hide manual single-student form" : "+ Or add a single student manually"}
+          {showManual ? "Hide manual single-student form" : "+ Add a new student directly"}
         </button>
 
         {showManual && (
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              if (!name.trim() || !phone.trim()) return;
-              const created = addStudentToBatch(batch.id, {
-                name,
-                phone,
-                email: email || `${name.toLowerCase().replace(/\s+/g, ".")}@student.unisole.org`,
-                rollNumber: rollNumber || "24HPNEW",
-                collegeName: collegeName || "Government Degree College, Shimla",
-              });
-              navigate(`/batches/${batch.id}/students/${created.id}`);
+              if (!name.trim()) return;
+              if (!/^\+[1-9]\d{6,14}$/.test(phone.trim())) {
+                setManualError("Enter a valid phone number with country code (e.g. +919876543210).");
+                return;
+              }
+              setSubmittingManual(true);
+              setManualError("");
+              try {
+                const created = await addStudentToBatch(batch.id, {
+                  name,
+                  phone,
+                  email: email.trim(),
+                  rollNumber: rollNumber.trim(),
+                  collegeName: collegeName.trim(),
+                });
+                navigate(`/batches/${batch.id}/students/${created.id}`);
+              } catch (err: any) {
+                setManualError(err?.message || "Failed to add student.");
+              } finally {
+                setSubmittingManual(false);
+              }
             }}
             className="mt-3 space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
           >
+            {manualError && (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{manualError}</p>
+            )}
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Student Name *</label>
+              <label htmlFor="manual-stu-name" className="block text-xs font-semibold text-slate-700">
+                Student Name *
+              </label>
               <input
+                id="manual-stu-name"
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Diya Thakur"
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-semibold text-slate-700">Phone *</label>
-                <input
-                  type="tel"
-                  required
+                <label htmlFor="manual-stu-phone" className="block text-xs font-semibold text-slate-700">
+                  Phone *
+                </label>
+                <PhoneInput
+                  id="manual-stu-phone"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+91 78764 55555"
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                  onChange={setPhone}
+                  required
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-700">University Roll No.</label>
+                <label htmlFor="manual-stu-roll" className="block text-xs font-semibold text-slate-700">
+                  University Roll No.
+                </label>
                 <input
+                  id="manual-stu-roll"
                   type="text"
                   value={rollNumber}
                   onChange={(e) => setRollNumber(e.target.value)}
                   placeholder="24HP1234"
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm uppercase focus:border-blue-500 focus:outline-none"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm uppercase focus:border-indigo-500 focus:outline-none"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Email</label>
+              <label htmlFor="manual-stu-email" className="block text-xs font-semibold text-slate-700">
+                Email
+              </label>
               <input
+                id="manual-stu-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="diya@student.unisole.org"
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">College Name</label>
+              <label htmlFor="manual-stu-college" className="block text-xs font-semibold text-slate-700">
+                College Name
+              </label>
               <input
+                id="manual-stu-college"
                 type="text"
                 value={collegeName}
                 onChange={(e) => setCollegeName(e.target.value)}
                 placeholder="Government Degree College, Sarkaghat"
-                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
               />
             </div>
-
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <Link
                 to={`/batches/${batch.id}/students`}
@@ -443,9 +489,10 @@ export const AddStudentToBatchScreen: React.FC = () => {
               </Link>
               <button
                 type="submit"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                disabled={submittingManual}
+                className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
               >
-                Add Student
+                {submittingManual ? "Adding..." : "Add Student"}
               </button>
             </div>
           </form>
@@ -462,28 +509,41 @@ export const RemoveStudentFromBatchScreen: React.FC = () => {
   const batch = batches.find((b) => b.id === batchId);
   const batchStudents = students.filter((s) => s.batchId === batchId);
   const [selectedId, setSelectedId] = useState(batchStudents[0]?.id || "");
+  const [confirmed, setConfirmed] = useState(false);
+  const effectiveSelectedId =
+    batchStudents.some((s) => s.id === selectedId) ? selectedId : batchStudents[0]?.id || "";
+  const selectedStudent = batchStudents.find((s) => s.id === effectiveSelectedId);
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
   return (
     <div className="max-w-lg space-y-6">
       <BackLink to={`/batches/${batch.id}/students`} label="Back to Batch Students" />
-      <PageHeader title="Remove Student from Batch" subtitle={`Select learner to remove from ${batch.name}.`} />
+      <PageHeader
+        title="Remove Student from Batch"
+        subtitle={`Unenroll a learner from ${batch.name}.`}
+      />
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!selectedId) return;
-          removeStudentFromBatch(selectedId);
+          if (!effectiveSelectedId || !confirmed) return;
+          removeStudentFromBatch(effectiveSelectedId);
           navigate(`/batches/${batch.id}/students`);
         }}
         className="space-y-4 rounded-xl border border-rose-200 bg-white p-6 shadow-sm"
       >
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Student *</label>
+          <label htmlFor="remove-student-select" className="block text-xs font-semibold text-slate-700">
+            Student *
+          </label>
           <select
-            value={selectedId}
-            onChange={(e) => setSelectedId(e.target.value)}
+            id="remove-student-select"
+            value={effectiveSelectedId}
+            onChange={(e) => {
+              setSelectedId(e.target.value);
+              setConfirmed(false);
+            }}
             className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm"
           >
             {batchStudents.length === 0 ? (
@@ -497,6 +557,21 @@ export const RemoveStudentFromBatchScreen: React.FC = () => {
             )}
           </select>
         </div>
+
+        {selectedStudent && (
+          <label className="flex items-start gap-2.5 rounded-lg bg-rose-50 p-3 text-xs text-rose-800 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-rose-300 text-rose-600 shrink-0"
+            />
+            <span>
+              I confirm removing <strong>{selectedStudent.name}</strong> from {batch.name}.
+            </span>
+          </label>
+        )}
+
         <div className="flex items-center justify-end gap-2.5">
           <Link
             to={`/batches/${batch.id}/students`}
@@ -506,7 +581,7 @@ export const RemoveStudentFromBatchScreen: React.FC = () => {
           </Link>
           <button
             type="submit"
-            disabled={!selectedId}
+            disabled={!effectiveSelectedId || !confirmed}
             className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50 hover:bg-rose-700"
           >
             Remove Student
@@ -519,8 +594,9 @@ export const RemoveStudentFromBatchScreen: React.FC = () => {
 
 export const StudentProfileScreen: React.FC = () => {
   const { batchId, studentId } = useParams<{ batchId: string; studentId: string }>();
-  const { batches, students, startMasquerade } = useLmsStore();
+  const { batches, students, startMasquerade, persona, isMockMode } = useLmsStore();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const batch = batches.find((b) => b.id === batchId);
   const student = students.find((s) => s.id === studentId);
@@ -535,30 +611,34 @@ export const StudentProfileScreen: React.FC = () => {
         title={student.name}
         subtitle={`${student.rollNumber} · ${student.collegeName}`}
         actions={
-          <button
-            type="button"
-            onClick={() => {
-              startMasquerade(student.id);
-              navigate("/student");
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-amber-600"
-          >
-            <Eye className="h-4 w-4" />
-            Masquerade Learner
-          </button>
+          isMockMode || persona === "admin" ? (
+            <button
+              type="button"
+              onClick={() => {
+                startMasquerade(student.id, location.pathname);
+                navigate("/student");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-amber-600"
+            >
+              <Eye className="h-4 w-4" />
+              Masquerade Learner
+            </button>
+          ) : undefined
         }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           label="Attendance"
-          value={`${student.attendanceRate}%`}
+          value={student.attendanceRate !== null ? `${student.attendanceRate}%` : "—"}
+          hint={student.attendanceRate === null ? "Tracking pending" : undefined}
           icon={<User className="h-5 w-5" />}
           accent="violet"
         />
         <StatCard
           label="Assignment Avg"
-          value={`${student.assignmentScoreAvg}%`}
+          value={student.assignmentScoreAvg !== null ? `${student.assignmentScoreAvg}%` : "—"}
+          hint={student.assignmentScoreAvg === null ? "No graded scores yet" : undefined}
           icon={<User className="h-5 w-5" />}
           accent="blue"
         />
@@ -574,17 +654,19 @@ export const StudentProfileScreen: React.FC = () => {
         <h3 className="text-sm font-semibold text-slate-900">Contact &amp; Verification</h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-sm text-slate-600">
           <p>
-            <span className="font-medium text-slate-900">Phone:</span> {student.phone}
+            <span className="font-medium text-slate-900">Phone:</span> {student.phone || "—"}
           </p>
           <p>
-            <span className="font-medium text-slate-900">Email:</span> {student.email}
+            <span className="font-medium text-slate-900">Email:</span> {student.email || "—"}
           </p>
           <p>
-            <span className="font-medium text-slate-900">Batch:</span> {batch.name} ({batch.code})
+            <span className="font-medium text-slate-900">Batch:</span> {batch.name}
           </p>
           <p>
             <span className="font-medium text-slate-900">Telegram:</span>{" "}
-            {student.telegramVerified ? `Verified (${student.telegramHandle})` : "Not verified"}
+            {student.telegramVerified
+              ? `Linked${student.telegramHandle ? ` (${student.telegramHandle})` : ""}`
+              : "Not linked"}
           </p>
         </div>
       </div>
@@ -605,22 +687,36 @@ export const BatchAttendanceDetailsScreen: React.FC = () => {
       <BackLink to={`/batches/${batch.id}`} label={`Back to ${batch.name}`} />
       <PageHeader
         title="Batch Attendance Details"
-        subtitle={`${batch.name} · Overall ${batch.attendanceAvg}% attendance`}
+        subtitle={
+          batch.attendanceAvg !== null
+            ? `${batch.name} · Overall ${batch.attendanceAvg}% attendance`
+            : `${batch.name} · Attendance tracking pending`
+        }
       />
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
-        {list.map((s) => (
-          <div key={s.id} className="flex items-center justify-between px-5 py-4">
-            <div>
-              <p className="text-sm font-semibold text-slate-900">{s.name}</p>
-              <p className="text-xs text-slate-500">{s.rollNumber}</p>
+        {list.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">No students in this batch yet.</div>
+        ) : (
+          list.map((s) => (
+            <div key={s.id} className="flex items-center justify-between gap-3 px-5 py-4">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900">{s.name}</p>
+                <p className="text-xs text-slate-500">{s.rollNumber}</p>
+              </div>
+              <StatusBadge
+                label={s.attendanceRate !== null ? `${s.attendanceRate}%` : "Not tracked"}
+                tone={
+                  s.attendanceRate === null
+                    ? "neutral"
+                    : s.attendanceRate >= 85
+                    ? "success"
+                    : "warning"
+                }
+              />
             </div>
-            <StatusBadge
-              label={`${s.attendanceRate}%`}
-              tone={s.attendanceRate >= 85 ? "success" : "warning"}
-            />
-          </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );
@@ -643,25 +739,32 @@ export const BatchStudentPerformanceScreen: React.FC = () => {
       />
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
-        {list.map((s) => (
-          <Link
-            key={s.id}
-            to={`/batches/${batch.id}/students/${s.id}`}
-            className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50"
-          >
-            <div>
-              <p className="text-sm font-semibold text-slate-900">{s.name}</p>
-              <p className="text-xs text-slate-500">{s.rollNumber}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <StatusBadge label={`Att ${s.attendanceRate}%`} tone="violet" />
-              <StatusBadge label={`Score ${s.assignmentScoreAvg}%`} tone="info" />
-              <StatusBadge label={`${s.logbookHours}h Logbook`} tone="success" />
-            </div>
-          </Link>
-        ))}
+        {list.length === 0 ? (
+          <div className="p-8 text-center text-sm text-slate-500">No students in this batch yet.</div>
+        ) : (
+          list.map((s) => (
+            <Link
+              key={s.id}
+              to={`/batches/${batch.id}/students/${s.id}`}
+              className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50"
+            >
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900">{s.name}</p>
+                <p className="text-xs text-slate-500">{s.rollNumber}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {s.attendanceRate !== null && (
+                  <StatusBadge label={`Att ${s.attendanceRate}%`} tone="violet" />
+                )}
+                {s.assignmentScoreAvg !== null && (
+                  <StatusBadge label={`Score ${s.assignmentScoreAvg}%`} tone="info" />
+                )}
+                <StatusBadge label={`${s.logbookHours}h Logbook`} tone="success" />
+              </div>
+            </Link>
+          ))
+        )}
       </div>
     </div>
   );
 };
-

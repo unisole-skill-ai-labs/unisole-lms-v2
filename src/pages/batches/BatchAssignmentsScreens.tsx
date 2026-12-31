@@ -17,11 +17,11 @@ export const AssignmentsListScreen: React.FC = () => {
       <BackLink to={`/batches/${batch.id}`} label={`Back to ${batch.name}`} />
       <PageHeader
         title="Assignments List"
-        subtitle={`${batch.name} · ${list.length} assignments`}
+        subtitle={`${batch.name} · ${list.length} ${list.length === 1 ? "assignment" : "assignments"}`}
         actions={
           <Link
             to={`/batches/${batch.id}/assignments/new`}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
             Create New Assignment
@@ -75,6 +75,9 @@ export const CreateNewAssignmentScreen: React.FC = () => {
   const [dueDate, setDueDate] = useState("2027-01-07");
   const [maxMarks, setMaxMarks] = useState(100);
   const [description, setDescription] = useState("");
+  const [attachmentUrl, setAttachmentUrl] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
@@ -84,29 +87,48 @@ export const CreateNewAssignmentScreen: React.FC = () => {
       <PageHeader title="Create New Assignment" subtitle={`Publish an assignment for ${batch.name}.`} />
 
       <form
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           if (!title.trim()) return;
-          const created = createAssignment(batch.id, { title, dueDate, maxMarks, description });
-          navigate(`/batches/${batch.id}/assignments/${created.id}`);
+          setSubmitting(true);
+          setErrorMsg("");
+          try {
+            const created = await createAssignment(batch.id, {
+              title,
+              dueDate,
+              maxMarks,
+              description,
+              attachmentUrl: attachmentUrl.trim() || undefined,
+            });
+            navigate(`/batches/${batch.id}/assignments/${created.id}`);
+          } catch (err: any) {
+            setErrorMsg(err?.message || "Failed to create assignment.");
+          } finally {
+            setSubmitting(false);
+          }
         }}
         className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
       >
+        {errorMsg && (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{errorMsg}</p>
+        )}
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Title *</label>
+          <label htmlFor="asg-title" className="block text-xs font-semibold text-slate-700">Title *</label>
           <input
+            id="asg-title"
             type="text"
             required
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Lab 04: FastAPI CRUD Endpoint"
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Due Date</label>
+            <label htmlFor="asg-due" className="block text-xs font-semibold text-slate-700">Due Date</label>
             <input
+              id="asg-due"
               type="date"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
@@ -114,8 +136,9 @@ export const CreateNewAssignmentScreen: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold text-slate-700">Max Marks</label>
+            <label htmlFor="asg-marks" className="block text-xs font-semibold text-slate-700">Max Marks</label>
             <input
+              id="asg-marks"
               type="number"
               min={10}
               max={500}
@@ -126,13 +149,27 @@ export const CreateNewAssignmentScreen: React.FC = () => {
           </div>
         </div>
         <div>
-          <label className="block text-xs font-semibold text-slate-700">Instructions</label>
+          <label htmlFor="asg-url" className="block text-xs font-semibold text-slate-700">
+            Attachment / Brief URL (optional)
+          </label>
+          <input
+            id="asg-url"
+            type="url"
+            value={attachmentUrl}
+            onChange={(e) => setAttachmentUrl(e.target.value)}
+            placeholder="https://github.com/... or https://docs.google.com/..."
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label htmlFor="asg-desc" className="block text-xs font-semibold text-slate-700">Instructions</label>
           <textarea
+            id="asg-desc"
             rows={4}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Clear acceptance criteria..."
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
+            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
         <div className="flex items-center justify-end gap-2.5 pt-2">
@@ -144,9 +181,10 @@ export const CreateNewAssignmentScreen: React.FC = () => {
           </Link>
           <button
             type="submit"
-            className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            disabled={submitting}
+            className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
           >
-            Publish Assignment
+            {submitting ? "Publishing..." : "Publish Assignment"}
           </button>
         </div>
       </form>
@@ -218,17 +256,19 @@ export const AssignmentSubmissionsListScreen: React.FC = () => {
         ) : (
           list.map((sub) => {
             const student = students.find((st) => st.id === sub.studentId);
+            const displayName = sub.studentName || student?.name || "Student";
+            const displayRoll = sub.rollNumber || student?.rollNumber || "";
             return (
               <Link
                 key={sub.id}
                 to={`/batches/${batch.id}/assignments/${assignment.id}/submissions/${sub.id}`}
                 className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50"
               >
-                <div>
-                  <p className="text-sm font-semibold text-slate-900">
-                    {student?.name || "Student"} ({student?.rollNumber || ""})
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-slate-900">
+                    {displayName} {displayRoll ? `(${displayRoll})` : ""}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="truncate text-xs text-slate-500">
                     Submitted {sub.submittedAt} · {sub.artifactUrl}
                   </p>
                 </div>
