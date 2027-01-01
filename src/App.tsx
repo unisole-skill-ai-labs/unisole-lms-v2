@@ -18,6 +18,7 @@ import { LoginScreen } from "@/pages/auth/LoginScreen";
 import { MentorLoginScreen } from "@/pages/auth/MentorLoginScreen";
 import { SsoCallbackScreen } from "@/pages/auth/SsoCallbackScreen";
 import { AdminDashboardScreen } from "@/pages/admin/AdminDashboardScreen";
+import { AdminTelegramInboxScreen } from "@/pages/admin/AdminTelegramInboxScreen";
 import { ChangePasswordScreen } from "@/pages/profile/ChangePasswordScreen";
 import {
   AddMentorScreen,
@@ -305,6 +306,14 @@ const AppRoutes: React.FC = () => {
           element={
             <RoleRoute allowed={["admin"]}>
               <AdminDashboardScreen />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/admin/telegram"
+          element={
+            <RoleRoute allowed={["admin"]}>
+              <AdminTelegramInboxScreen />
             </RoleRoute>
           }
         />
