@@ -3,6 +3,7 @@ import {
   BarChart3,
   CheckCircle2,
   ClipboardList,
+  FileSpreadsheet,
   Layers,
   MessageSquare,
   ShieldCheck,
@@ -141,10 +142,18 @@ export const AdminDashboardScreen: React.FC = () => {
             accent="violet"
           />
           <EntityNavCard
+            to="/admin/forms"
+            title="Forms"
+            description="Create forms, conditional logic, graded quizzes & Excel-like response sheets."
+            meta="Public links & prefill"
+            icon={<FileSpreadsheet className="h-6 w-6" />}
+            accent="blue"
+          />
+          <EntityNavCard
             to="/admin/analytics"
-            title="In-House Analytics"
-            description="Student & mentor logins, clicks, activities, devices & daily rollups."
-            meta="Zero third-party SaaS"
+            title="Analytics"
+            description="Student & mentor logins, clicks, activities & devices."
+            meta="Auto-updates every 5m"
             icon={<BarChart3 className="h-6 w-6" />}
             accent="orange"
           />

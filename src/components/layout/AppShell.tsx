@@ -8,6 +8,7 @@ import {
   CheckCheck,
   ClipboardCheck,
   Eye,
+  FileSpreadsheet,
   GraduationCap,
   KeyRound,
   LayoutDashboard,
@@ -16,7 +17,6 @@ import {
   Menu,
   MessageSquare,
   Radio,
-  RefreshCw,
   ShieldCheck,
   UserCheck,
   X,
@@ -56,11 +56,9 @@ export const AppShell: React.FC = () => {
     activeStudentId,
     isMockMode,
     authUser,
-    dataLoading,
     apiError,
     clearApiError,
     logout,
-    refreshLiveData,
     ensureBatchLoaded,
   } = useLmsStore();
   const navigate = useNavigate();
@@ -355,7 +353,8 @@ export const AppShell: React.FC = () => {
     { to: "/mentors", label: "Mentor Management", shortLabel: "Mentors", icon: <UserCheck className="h-4 w-4" /> },
     { to: "/batches", label: "Batches", shortLabel: "Batches", icon: <Layers className="h-4 w-4" /> },
     { to: "/admin/telegram", label: "Central Messaging System", shortLabel: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
-    { to: "/admin/analytics", label: "In-House Analytics", shortLabel: "Analytics", icon: <BarChart3 className="h-4 w-4" /> },
+    { to: "/admin/forms", label: "Forms", shortLabel: "Forms", icon: <FileSpreadsheet className="h-4 w-4" /> },
+    { to: "/admin/analytics", label: "Analytics", shortLabel: "Analytics", icon: <BarChart3 className="h-4 w-4" /> },
   ];
 
   const mentorBatches =
@@ -929,24 +928,6 @@ export const AppShell: React.FC = () => {
                         >
                           <KeyRound className="h-3.5 w-3.5 text-slate-500" />
                           Change Password
-                        </button>
-                      )}
-
-                      {!isMockMode && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          disabled={dataLoading}
-                          onClick={() => {
-                            setProfileMenuOpen(false);
-                            void refreshLiveData();
-                          }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-60"
-                        >
-                          <RefreshCw
-                            className={`h-3.5 w-3.5 text-slate-500 ${dataLoading ? "animate-spin" : ""}`}
-                          />
-                          Refresh data
                         </button>
                       )}
                     </div>
