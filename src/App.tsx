@@ -18,7 +18,9 @@ import { LoginScreen } from "@/pages/auth/LoginScreen";
 import { MentorLoginScreen } from "@/pages/auth/MentorLoginScreen";
 import { SsoCallbackScreen } from "@/pages/auth/SsoCallbackScreen";
 import { AdminDashboardScreen } from "@/pages/admin/AdminDashboardScreen";
+import { AdminAnalyticsScreen } from "@/pages/admin/AdminAnalyticsScreen";
 import { AdminTelegramInboxScreen } from "@/pages/admin/AdminTelegramInboxScreen";
+import { installAnalyticsListeners, trackPageView } from "@/lib/analytics";
 import { ChangePasswordScreen } from "@/pages/profile/ChangePasswordScreen";
 import {
   AddMentorScreen,
@@ -332,6 +334,14 @@ const AppRoutes: React.FC = () => {
             </RoleRoute>
           }
         />
+        <Route
+          path="/admin/analytics"
+          element={
+            <RoleRoute allowed={["admin"]}>
+              <AdminAnalyticsScreen />
+            </RoleRoute>
+          }
+        />
 
         {/* Mentor Management (Admin only) */}
         <Route path="/mentors" element={<RoleRoute allowed={["admin"]}><MentorManagementScreen /></RoleRoute>} />
@@ -428,9 +438,22 @@ const AppRoutes: React.FC = () => {
   );
 };
 
+const AnalyticsTracker: React.FC = () => {
+  const location = useLocation();
+  const { authUser } = useLmsStore();
+  React.useEffect(() => installAnalyticsListeners(), []);
+  React.useEffect(() => {
+    if (authUser) {
+      trackPageView(location.pathname);
+    }
+  }, [authUser, location.pathname]);
+  return null;
+};
+
 export const App: React.FC = () => (
   <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
     <LmsStoreProvider>
+      <AnalyticsTracker />
       {import.meta.env.DEV && <DevEnvBanner />}
       <AppRoutes />
     </LmsStoreProvider>

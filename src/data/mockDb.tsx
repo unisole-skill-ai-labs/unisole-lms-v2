@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import mockProdSeed from "@/data/mockProdSeed.json";
 import mockMentorContent from "@/data/mockMentorContent.json";
+import { resetAnalyticsSession, trackLogin } from "@/lib/analytics";
 import {
   ADMIN_BACKUP_TOKEN_KEY,
   API_BASE,
@@ -851,10 +852,14 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     setApiError(null);
     clearAllSlices();
+    if (!user.isImpersonation) {
+      trackLogin(loginPortal, nextPersona);
+    }
     void loadLiveData(user, nextPersona);
   };
 
   const logout = (): "/login" | "/admin/login" => {
+    resetAnalyticsSession();
     const savedPortal =
       typeof window !== "undefined" ? localStorage.getItem(PORTAL_MODE_KEY) : null;
     const target: "/login" | "/admin/login" =
