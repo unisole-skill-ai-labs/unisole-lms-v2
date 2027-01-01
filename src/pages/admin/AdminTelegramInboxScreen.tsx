@@ -16,6 +16,7 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   User,
   UserCheck,
   X,
@@ -670,6 +671,29 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     setToast("Message retried successfully (simulated)");
   };
 
+  const handleDeleteMentorMessage = async (threadId: string, msgId: string) => {
+    if (!window.confirm("Delete this mentor message? This cannot be undone.")) return;
+    if (!isMockMode) {
+      try {
+        await v2Api.deleteAdminMentorMessage(msgId);
+      } catch (err: any) {
+        setToast(err?.message || "Failed to delete mentor message.");
+        return;
+      }
+    }
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              messages: t.messages.filter((m) => m.id !== msgId),
+            }
+          : t
+      )
+    );
+    setToast("Mentor message deleted.");
+  };
+
   const resetFilters = () => {
     setSearchQuery("");
     setBatchFilter("all");
@@ -1223,12 +1247,23 @@ export const AdminTelegramInboxScreen: React.FC = () => {
                                 {msg.text}
                               </p>
                               <div
-                                className={`mt-1.5 flex items-center justify-end gap-1 text-[10px] ${
+                                className={`mt-1.5 flex items-center justify-end gap-1.5 text-[10px] ${
                                   isOutbound && activeWindow === "telegram" && msg.senderRole === "ADMIN" && msg.status !== "failed"
                                     ? "text-indigo-100"
                                     : "text-slate-400"
                                 }`}
                               >
+                                {msg.senderRole === "MENTOR" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleDeleteMentorMessage(activeThread.id, msg.id)}
+                                    className="mr-auto inline-flex items-center gap-0.5 text-[10px] font-medium text-rose-500 hover:text-rose-700"
+                                    title="Delete mentor message"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                    Delete
+                                  </button>
+                                )}
                                 <span>{formatTime(msg.sentAt)}</span>
                                 {isOutbound && activeWindow === "telegram" && msg.status !== "failed" && msg.senderRole === "ADMIN" && (
                                   <DeliveryTick status={msg.status} />
