@@ -1,7 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
-  BarChart3,
   BookOpen,
   ClipboardCheck,
   Clock,
@@ -13,7 +11,6 @@ import {
   MessageSquare,
   MousePointerClick,
   Radio,
-  RefreshCw,
   Search,
   ShieldAlert,
   Smartphone,
@@ -23,6 +20,14 @@ import {
   X,
 } from "lucide-react";
 import { PageHeader, StatCard, StatusBadge } from "@/components/ui/Primitives";
+import {
+  ConversionFunnelCard,
+  DauTrendChart,
+  HourlyActivityCard,
+  TimeSpentCard,
+  TopPagesCard,
+  formatDuration,
+} from "@/components/analytics/AnalyticsCharts";
 import { useLmsStore } from "@/data/mockDb";
 import {
   API_BASE,
@@ -85,7 +90,58 @@ const MOCK_OVERVIEW: AnalyticsOverviewResponse = {
     totalActivities: 1465,
     totalEvents: 10495,
     avgEventsPerActiveUser: 82.0,
+    avgSessionDurationSec: 542,
+    totalEngagementMinutes: 5556,
+    dau: 102,
+    wau: 119,
+    mau: 128,
+    stickinessPct: 80,
   },
+  funnel: [
+    { key: "active", label: "Active Users", users: 128 },
+    { key: "explored", label: "Explored LMS (2+ views / Login)", users: 114 },
+    { key: "engaged", label: "Completed Learning / Ops Action", users: 86 },
+    { key: "retained", label: "Returned (2+ Active Days)", users: 68 },
+  ],
+  durationBuckets: [
+    { label: "< 1m", sessions: 64 },
+    { label: "1–5m", sessions: 148 },
+    { label: "5–15m", sessions: 226 },
+    { label: "15–30m", sessions: 118 },
+    { label: "30m+", sessions: 59 },
+  ],
+  hourlyActivity: [
+    { hour: 0, events: 45, users: 6 },
+    { hour: 1, events: 22, users: 3 },
+    { hour: 6, events: 80, users: 11 },
+    { hour: 7, events: 140, users: 19 },
+    { hour: 8, events: 290, users: 36 },
+    { hour: 9, events: 460, users: 54 },
+    { hour: 10, events: 620, users: 68 },
+    { hour: 11, events: 580, users: 64 },
+    { hour: 12, events: 430, users: 48 },
+    { hour: 13, events: 390, users: 44 },
+    { hour: 14, events: 510, users: 57 },
+    { hour: 15, events: 640, users: 71 },
+    { hour: 16, events: 720, users: 79 },
+    { hour: 17, events: 890, users: 92 },
+    { hour: 18, events: 1040, users: 104 },
+    { hour: 19, events: 1180, users: 112 },
+    { hour: 20, events: 980, users: 96 },
+    { hour: 21, events: 740, users: 78 },
+    { hour: 22, events: 460, users: 52 },
+    { hour: 23, events: 220, users: 28 },
+  ],
+  topPages: [
+    { path: "/student", views: 1620, users: 112 },
+    { path: "/student/lectures", views: 1240, users: 106 },
+    { path: "/batches", views: 890, users: 24 },
+    { path: "/student/assignments", views: 740, users: 88 },
+    { path: "/student/logbook", views: 580, users: 79 },
+    { path: "/admin/telegram", views: 410, users: 8 },
+    { path: "/admin/forms", views: 210, users: 6 },
+    { path: "/admin/analytics", views: 150, users: 5 },
+  ],
   dailySeries: [
     { date: "2026-12-26", activeUsers: 52, logins: 29, pageViews: 320, clicks: 185, activities: 94 },
     { date: "2026-12-27", activeUsers: 61, logins: 34, pageViews: 410, clicks: 220, activities: 116 },
@@ -189,6 +245,17 @@ const MOCK_USERS: AnalyticsUserRow[] = [
   },
 ];
 
+function formatFetchedTime(date: Date | null): string {
+  if (!date) return "—";
+  return date.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+const AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+
 export const AdminAnalyticsScreen: React.FC = () => {
   const { isMockMode, batches } = useLmsStore();
   const [days, setDays] = useState<number>(14);
@@ -205,7 +272,10 @@ export const AdminAnalyticsScreen: React.FC = () => {
   );
   const [searchResults, setSearchResults] = useState<AnalyticsUserRow[]>([]);
   const [loading, setLoading] = useState<boolean>(!isMockMode);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
+  const [lastFetchedAt, setLastFetchedAt] = useState<Date | null>(
+    isMockMode ? new Date() : null
+  );
+  const lastFetchedMsRef = useRef<number>(isMockMode ? Date.now() : 0);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -218,7 +288,8 @@ export const AdminAnalyticsScreen: React.FC = () => {
 
   const effectiveRole = tab === "students" ? "STUDENT" : tab === "mentors" ? "MENTOR" : "ALL";
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (opts?: { silent?: boolean }) => {
+    const silent = Boolean(opts?.silent);
     if (isMockMode) {
       setOverview({
         ...MOCK_OVERVIEW,
@@ -228,13 +299,18 @@ export const AdminAnalyticsScreen: React.FC = () => {
         batches: batches.map((b) => ({ id: b.id, name: b.name })),
       });
       setAllUsers(MOCK_USERS);
+      const now = new Date();
+      setLastFetchedAt(now);
+      lastFetchedMsRef.current = now.getTime();
       setLoading(false);
       setError(null);
       return;
     }
 
-    setLoading(true);
-    setError(null);
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [ov, us] = await Promise.all([
         v2Api.getAdminAnalyticsOverview({
@@ -251,16 +327,45 @@ export const AdminAnalyticsScreen: React.FC = () => {
       ]);
       setOverview(ov);
       setAllUsers(us.users || []);
+      const fetchedDate = ov.fetchedAt ? new Date(ov.fetchedAt) : new Date();
+      setLastFetchedAt(Number.isNaN(fetchedDate.getTime()) ? new Date() : fetchedDate);
+      lastFetchedMsRef.current = Date.now();
+      if (silent) setError(null);
     } catch (err: any) {
-      setError(err?.message || "Failed to load analytics data.");
+      if (!silent) {
+        setError(err?.message || "Failed to load analytics data.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [isMockMode, days, effectiveRole, batchId, batches]);
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  // Silently auto-refresh every 5 minutes while tab is visible
+  useEffect(() => {
+    if (isMockMode) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadData({ silent: true });
+      }
+    }, AUTO_REFRESH_INTERVAL_MS);
+    const onVisibility = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - lastFetchedMsRef.current >= AUTO_REFRESH_INTERVAL_MS
+      ) {
+        void loadData({ silent: true });
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [isMockMode, loadData]);
 
   // Debounced global search across ALL students & mentors
   useEffect(() => {
@@ -295,23 +400,6 @@ export const AdminAnalyticsScreen: React.FC = () => {
     const t = window.setTimeout(() => setToast(null), 2600);
     return () => window.clearTimeout(t);
   }, [toast]);
-
-  const handleRefreshRollup = async () => {
-    if (isMockMode) {
-      setToast("Rollup refreshed (mock preview).");
-      return;
-    }
-    setRefreshing(true);
-    try {
-      await v2Api.triggerAdminAnalyticsRollup();
-      await loadData();
-      setToast("Daily rollups refreshed.");
-    } catch (err: any) {
-      setToast(err?.message || "Failed to refresh rollups.");
-    } finally {
-      setRefreshing(false);
-    }
-  };
 
   const handleExportCsv = async () => {
     if (isMockMode) {
@@ -537,13 +625,6 @@ export const AdminAnalyticsScreen: React.FC = () => {
     return list.filter((ev) => ev.eventCategory === eventFilter);
   }, [timeline, eventFilter]);
 
-  const maxChartValue = useMemo(() => {
-    const vals = (overview?.dailySeries || []).map(
-      (d) => d.pageViews + d.clicks + d.activities
-    );
-    return Math.max(1, ...vals);
-  }, [overview]);
-
   const totalDeviceSessions = useMemo(
     () => (overview?.devices.byType || []).reduce((acc, d) => acc + d.sessions, 0) || 1,
     [overview]
@@ -554,19 +635,18 @@ export const AdminAnalyticsScreen: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="In-House Analytics"
-        subtitle={`Student & Mentor logins, lecture views, clicks, devices & timelines · ${overview?.retentionDays || 90}-day raw retention`}
+        title="Analytics"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleRefreshRollup}
-              disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              Refresh Rollup
-            </button>
+          <div className="flex flex-wrap items-center gap-3">
+            {lastFetchedAt && (
+              <span
+                title="Data auto-refreshes every 5 minutes"
+                className="inline-flex items-center gap-1.5 text-xs text-slate-500"
+              >
+                <Clock className="h-3.5 w-3.5 text-slate-400" />
+                Last fetched at {formatFetchedTime(lastFetchedAt)}
+              </span>
+            )}
             <button
               type="button"
               onClick={handleExportCsv}
@@ -737,17 +817,17 @@ export const AdminAnalyticsScreen: React.FC = () => {
           accent="violet"
         />
         <StatCard
-          label="Learning & Ops Actions"
-          value={overview?.kpis.totalActivities ?? 0}
-          hint={`${overview?.kpis.avgEventsPerActiveUser ?? 0} avg events/user`}
-          icon={<Activity className="h-5 w-5" />}
+          label="Avg Time Spent"
+          value={formatDuration(overview?.kpis.avgSessionDurationSec)}
+          hint={`${Math.round((overview?.kpis.totalEngagementMinutes || 0) / 60)} hrs total · ${overview?.kpis.stickinessPct ?? 0}% DAU/MAU`}
+          icon={<Clock className="h-5 w-5" />}
           accent="orange"
         />
       </div>
 
       {loading ? (
         <div className="rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-          Loading analytics rollups...
+          Loading analytics...
         </div>
       ) : tab === "overview" ? (
         <div className="space-y-6">
@@ -783,49 +863,44 @@ export const AdminAnalyticsScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Daily Trend Bar Chart */}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">Daily Activity Trend</h3>
-                <p className="text-xs text-slate-500">
-                  Combines page views, clicks & learning activities (excludes Admin impersonation)
-                </p>
-              </div>
-              <BarChart3 className="h-4 w-4 text-slate-400" />
-            </div>
+          {/* Mixpanel-style DAU / Events / Logins Interactive Area Chart */}
+          <DauTrendChart series={overview?.dailySeries || []} />
 
-            {(overview?.dailySeries || []).length === 0 ? (
-              <p className="py-10 text-center text-xs text-slate-400">
-                No rollup data yet for this window. Events appear automatically after users interact.
-              </p>
-            ) : (
-              <div className="flex h-48 items-end gap-2 overflow-x-auto pt-4">
-                {overview!.dailySeries.map((pt) => {
-                  const total = pt.pageViews + pt.clicks + pt.activities;
-                  const pct = Math.max(4, Math.round((total / maxChartValue) * 100));
-                  const label = pt.date.slice(5);
-                  return (
-                    <div
-                      key={pt.date}
-                      className="group flex min-w-[36px] flex-1 flex-col items-center gap-1.5"
-                      title={`${pt.date}: ${total} events · ${pt.activeUsers} users · ${pt.logins} logins`}
-                    >
-                      <span className="text-[10px] font-mono text-slate-500 opacity-0 transition-opacity group-hover:opacity-100">
-                        {total}
-                      </span>
-                      <div className="flex h-36 w-full items-end rounded-md bg-slate-50 px-1">
-                        <div
-                          className="w-full rounded-t-md bg-indigo-500 transition-all group-hover:bg-indigo-600"
-                          style={{ height: `${pct}%` }}
-                        />
-                      </div>
-                      <span className="text-[10px] font-mono text-slate-500">{label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+          {/* Funnel + Time Spent & Stickiness */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <ConversionFunnelCard
+              steps={
+                overview?.funnel || [
+                  { key: "active", label: "Active Users", users: overview?.kpis.activeUsers || 0 },
+                  { key: "explored", label: "Explored LMS (2+ views / Login)", users: 0 },
+                  { key: "engaged", label: "Completed Learning / Ops Action", users: 0 },
+                  { key: "retained", label: "Returned (2+ Active Days)", users: 0 },
+                ]
+              }
+            />
+            <TimeSpentCard
+              avgDurationSec={overview?.kpis.avgSessionDurationSec || 0}
+              totalMinutes={overview?.kpis.totalEngagementMinutes || 0}
+              dau={overview?.kpis.dau || 0}
+              wau={overview?.kpis.wau || 0}
+              mau={overview?.kpis.mau || 0}
+              stickinessPct={overview?.kpis.stickinessPct || 0}
+              buckets={
+                overview?.durationBuckets || [
+                  { label: "< 1m", sessions: 0 },
+                  { label: "1–5m", sessions: 0 },
+                  { label: "5–15m", sessions: 0 },
+                  { label: "15–30m", sessions: 0 },
+                  { label: "30m+", sessions: 0 },
+                ]
+              }
+            />
+          </div>
+
+          {/* Peak Hours (IST) + Top Pages */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <HourlyActivityCard hourly={overview?.hourlyActivity || []} />
+            <TopPagesCard pages={overview?.topPages || []} />
           </div>
 
           {/* Device / OS / Browser Breakdown */}

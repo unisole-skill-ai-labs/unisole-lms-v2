@@ -905,6 +905,8 @@ export interface AnalyticsOverviewResponse {
   role: string;
   batchId: string | null;
   retentionDays: number;
+  lastRollupAt?: string | null;
+  fetchedAt?: string;
   kpis: {
     activeUsers: number;
     activeStudents: number;
@@ -916,7 +918,32 @@ export interface AnalyticsOverviewResponse {
     totalActivities: number;
     totalEvents: number;
     avgEventsPerActiveUser: number;
+    avgSessionDurationSec?: number;
+    totalEngagementMinutes?: number;
+    dau?: number;
+    wau?: number;
+    mau?: number;
+    stickinessPct?: number;
   };
+  funnel?: Array<{
+    key: string;
+    label: string;
+    users: number;
+  }>;
+  durationBuckets?: Array<{
+    label: string;
+    sessions: number;
+  }>;
+  hourlyActivity?: Array<{
+    hour: number;
+    events: number;
+    users: number;
+  }>;
+  topPages?: Array<{
+    path: string;
+    views: number;
+    users: number;
+  }>;
   dailySeries: Array<{
     date: string;
     activeUsers: number;
