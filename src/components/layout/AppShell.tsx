@@ -14,6 +14,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Layers,
+  ListTodo,
   LogOut,
   Menu,
   MessageSquare,
@@ -357,6 +358,7 @@ export const AppShell: React.FC = () => {
     { to: "/admin/forms", label: "Forms", shortLabel: "Forms", icon: <FileSpreadsheet className="h-4 w-4" /> },
     { to: "/admin/analytics", label: "Analytics", shortLabel: "Analytics", icon: <BarChart3 className="h-4 w-4" /> },
     { to: "/admin/google-workspace", label: "Google Workspace", shortLabel: "Workspace", icon: <Cloud className="h-4 w-4" /> },
+    { to: "/admin/tasks", label: "Team Tasks", shortLabel: "Tasks", icon: <ListTodo className="h-4 w-4" /> },
   ];
 
   const mentorBatches =

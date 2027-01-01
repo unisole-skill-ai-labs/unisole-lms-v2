@@ -24,6 +24,7 @@ import { AdminFormBuilderScreen } from "@/pages/admin/AdminFormBuilderScreen";
 import { PublicFormScreen } from "@/pages/public/PublicFormScreen";
 import { AdminTelegramInboxScreen } from "@/pages/admin/AdminTelegramInboxScreen";
 import { AdminGoogleWorkspaceScreen } from "@/pages/admin/AdminGoogleWorkspaceScreen";
+import { AdminTeamTasksScreen } from "@/pages/admin/AdminTeamTasksScreen";
 import { installAnalyticsListeners, trackPageView } from "@/lib/analytics";
 import { ChangePasswordScreen } from "@/pages/profile/ChangePasswordScreen";
 import {
@@ -376,6 +377,14 @@ const AppRoutes: React.FC = () => {
           element={
             <RoleRoute allowed={["admin"]}>
               <AdminGoogleWorkspaceScreen />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/admin/tasks"
+          element={
+            <RoleRoute allowed={["admin"]}>
+              <AdminTeamTasksScreen />
             </RoleRoute>
           }
         />
