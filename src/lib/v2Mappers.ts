@@ -221,6 +221,7 @@ export function mapApiLecture(raw: any, batchId: string): Lecture {
       raw.attendanceCount !== undefined && raw.attendanceCount !== null
         ? Number(raw.attendanceCount)
         : null,
+    meetMeta: raw.meetMeta || null,
   };
 }
 
