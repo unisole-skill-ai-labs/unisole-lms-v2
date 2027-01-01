@@ -19,6 +19,9 @@ import { MentorLoginScreen } from "@/pages/auth/MentorLoginScreen";
 import { SsoCallbackScreen } from "@/pages/auth/SsoCallbackScreen";
 import { AdminDashboardScreen } from "@/pages/admin/AdminDashboardScreen";
 import { AdminAnalyticsScreen } from "@/pages/admin/AdminAnalyticsScreen";
+import { AdminFormsListScreen } from "@/pages/admin/AdminFormsListScreen";
+import { AdminFormBuilderScreen } from "@/pages/admin/AdminFormBuilderScreen";
+import { PublicFormScreen } from "@/pages/public/PublicFormScreen";
 import { AdminTelegramInboxScreen } from "@/pages/admin/AdminTelegramInboxScreen";
 import { installAnalyticsListeners, trackPageView } from "@/lib/analytics";
 import { ChangePasswordScreen } from "@/pages/profile/ChangePasswordScreen";
@@ -256,6 +259,15 @@ const AppRoutes: React.FC = () => {
     return <SsoCallbackScreen />;
   }
 
+  // Public form filler works regardless of login state
+  if (location.pathname.startsWith("/f/")) {
+    return (
+      <Routes>
+        <Route path="/f/:slug" element={<PublicFormScreen />} />
+      </Routes>
+    );
+  }
+
   if (!isMockMode && authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600">
@@ -339,6 +351,22 @@ const AppRoutes: React.FC = () => {
           element={
             <RoleRoute allowed={["admin"]}>
               <AdminAnalyticsScreen />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/admin/forms"
+          element={
+            <RoleRoute allowed={["admin"]}>
+              <AdminFormsListScreen />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/admin/forms/:slug"
+          element={
+            <RoleRoute allowed={["admin"]}>
+              <AdminFormBuilderScreen />
             </RoleRoute>
           }
         />
