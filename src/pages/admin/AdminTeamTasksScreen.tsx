@@ -1,0 +1,1783 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Reorder, useDragControls } from "framer-motion";
+import {
+  Calendar,
+  Check,
+  Copy,
+  GripVertical,
+  MessageCircle,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  UserPlus,
+  X,
+} from "lucide-react";
+import {
+  formatDueDate,
+  formatDuration,
+  formatRelativeTime,
+  formatWhatsAppForPerson,
+  formatWhatsAppForTask,
+  formatWhatsAppFullSummary,
+  isOverdue,
+  localTeamTasksRepo,
+  makeId,
+  memberNameById,
+  mockAiBreakdown,
+  mockAiTranscribe,
+} from "@/data/teamTasksStore";
+import { deleteAudioBlob, saveAudioBlob } from "@/lib/teamTasksAudioDb";
+import { blobToBase64, teamTasksApi } from "@/lib/teamTasksApi";
+import { useLmsStore } from "@/data/mockDb";
+import {
+  AudioNotePlayer,
+  RecordedClipPreview,
+  VoiceRecorderButton,
+  type RecordedClip,
+} from "@/components/teamTasks/VoiceControls";
+import type {
+  AiBreakdownSuggestion,
+  TeamMember,
+  TeamTask,
+  TeamTaskAudio,
+  TeamTasksState,
+} from "@/types/teamTasks";
+
+type ActiveTab = "people" | "unassigned" | "done";
+
+interface UndoToast {
+  message: string;
+  taskSnapshot: TeamTask;
+}
+
+interface WhatsAppModalState {
+  title: string;
+  text: string;
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+interface TaskRowProps {
+  task: TeamTask;
+  canReorder: boolean;
+  members: TeamMember[];
+  onToggleDone: () => void;
+  onToggleSubtask: (subtaskId: string) => void;
+  onOpenEdit: () => void;
+}
+
+const TaskRow: React.FC<TaskRowProps> = ({
+  task,
+  canReorder,
+  members,
+  onToggleDone,
+  onToggleSubtask,
+  onOpenEdit,
+}) => {
+  const dragControls = useDragControls();
+  const doneSubtasks = task.subtasks.filter((s) => s.isDone).length;
+  const totalSubtasks = task.subtasks.length;
+  const creatorName = memberNameById(members, task.createdById);
+  const overdue = !task.isDone && isOverdue(task.dueDate);
+  const sortedSubtasks = [...task.subtasks].sort((a, b) => a.sortOrder - b.sortOrder);
+
+  return (
+    <Reorder.Item
+      value={task}
+      dragListener={false}
+      dragControls={dragControls}
+      className="rounded-lg border border-slate-200 bg-white hover:border-slate-300 transition-colors"
+    >
+      {/* Main Task Row */}
+      <div className="flex items-start gap-2 px-2.5 py-2">
+        {canReorder && !task.isDone && (
+          <button
+            type="button"
+            onPointerDown={(e) => dragControls.start(e)}
+            className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-slate-300 hover:bg-slate-100 hover:text-slate-500 active:cursor-grabbing shrink-0"
+            title="Drag to reorder priority"
+            aria-label="Drag to reorder priority"
+          >
+            <GripVertical className="h-3.5 w-3.5" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={onToggleDone}
+          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition ${
+            task.isDone
+              ? "border-emerald-500 bg-emerald-500 text-white"
+              : "border-slate-300 bg-white hover:border-emerald-500 hover:bg-emerald-50"
+          }`}
+          title={task.isDone ? "Reopen task" : "Mark as done"}
+          aria-label={task.isDone ? "Mark as not done" : "Mark as done"}
+        >
+          {task.isDone && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+        </button>
+
+        <div className="min-w-0 flex-1">
+          <p
+            className={`text-[13px] font-medium leading-snug ${
+              task.isDone ? "text-slate-400 line-through" : "text-slate-900"
+            }`}
+          >
+            {task.title}
+          </p>
+
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+            <span>By {creatorName}</span>
+            {task.dueDate && (
+              <span
+                className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-medium ${
+                  overdue ? "bg-rose-50 text-rose-700" : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                <Calendar className="h-2.5 w-2.5" />
+                {formatDueDate(task.dueDate)}
+              </span>
+            )}
+            {totalSubtasks > 0 && (
+              <span
+                className={`rounded px-1.5 py-0.5 font-semibold tabular-nums ${
+                  doneSubtasks === totalSubtasks
+                    ? "bg-emerald-50 text-emerald-700"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {doneSubtasks}/{totalSubtasks}
+              </span>
+            )}
+            {task.audio && (
+              <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700">
+                Voice {formatDuration(task.audio.durationSec)}
+              </span>
+            )}
+            {task.updates.length > 0 && (
+              <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700">
+                {task.updates.length} {task.updates.length === 1 ? "update" : "updates"}
+              </span>
+            )}
+          </div>
+
+          {task.audio && (
+            <div className="mt-1.5">
+              <AudioNotePlayer audio={task.audio} compact />
+            </div>
+          )}
+
+          {/* Indented Subtasks shown directly below the task */}
+          {sortedSubtasks.length > 0 && (
+            <div className="mt-2 ml-1.5 pl-3 border-l border-slate-200 space-y-1">
+              {sortedSubtasks.map((st) => (
+                <div key={st.id} className="flex items-start gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onToggleSubtask(st.id)}
+                    className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition ${
+                      st.isDone
+                        ? "border-emerald-500 bg-emerald-500 text-white"
+                        : "border-slate-300 bg-white hover:border-emerald-500"
+                    }`}
+                    title={st.isDone ? "Mark subtask incomplete" : "Mark subtask done"}
+                    aria-label={st.isDone ? "Mark subtask incomplete" : "Mark subtask done"}
+                  >
+                    {st.isDone && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                  </button>
+                  <span
+                    className={`text-xs leading-snug ${
+                      st.isDone ? "text-slate-400 line-through" : "text-slate-700"
+                    }`}
+                  >
+                    {st.title}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Dedicated Edit button (separate from display) */}
+        <button
+          type="button"
+          onClick={onOpenEdit}
+          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition shrink-0"
+          title="Edit task"
+        >
+          <Pencil className="h-3 w-3" />
+          <span className="hidden sm:inline">Edit</span>
+        </button>
+      </div>
+    </Reorder.Item>
+  );
+};
+
+interface EditTaskModalProps {
+  task: TeamTask;
+  members: TeamMember[];
+  creatorDefaultId: string;
+  onClose: () => void;
+  onUpdateTask: (patch: Partial<TeamTask>) => void;
+  onDeleteTask: () => void;
+  onAddSubtask: (title: string) => void;
+  onToggleSubtask: (subtaskId: string) => void;
+  onDeleteSubtask: (subtaskId: string) => void;
+  onAddUpdate: (text: string, authorId: string, clip?: RecordedClip | null) => Promise<void>;
+  onOpenWhatsApp: (title: string, text: string) => void;
+  onApplyAiSuggestion: (suggestion: AiBreakdownSuggestion) => void;
+  useLiveApi: boolean;
+}
+
+const EditTaskModal: React.FC<EditTaskModalProps> = ({
+  task,
+  members,
+  creatorDefaultId,
+  onClose,
+  onUpdateTask,
+  onDeleteTask,
+  onAddSubtask,
+  onToggleSubtask,
+  onDeleteSubtask,
+  onAddUpdate,
+  onOpenWhatsApp,
+  onApplyAiSuggestion,
+  useLiveApi,
+}) => {
+  const [title, setTitle] = useState(task.title);
+  const [note, setNote] = useState(task.note || "");
+  const [assigneeId, setAssigneeId] = useState(task.assigneeId || "");
+  const [dueDate, setDueDate] = useState(task.dueDate || "");
+  const [subtaskInput, setSubtaskInput] = useState("");
+  const [updateText, setUpdateText] = useState("");
+  const [updateAuthorId, setUpdateAuthorId] = useState(creatorDefaultId);
+  const [updateClip, setUpdateClip] = useState<RecordedClip | null>(null);
+  const [aiPreview, setAiPreview] = useState<AiBreakdownSuggestion | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+
+  const handleRunAiBreakdown = async () => {
+    if (!useLiveApi) {
+      setAiPreview(mockAiBreakdown(task));
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const sug = await teamTasksApi.aiBreakdown(task.id);
+      setAiPreview(sug);
+    } catch {
+      setAiPreview(mockAiBreakdown(task));
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const creatorName = memberNameById(members, task.createdById);
+  const sortedSubtasks = [...task.subtasks].sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const handleSaveFields = () => {
+    const trimmed = title.trim();
+    const nextAssignee = assigneeId || null;
+    onUpdateTask({
+      title: trimmed || task.title,
+      note: note.trim() || undefined,
+      assigneeId: nextAssignee,
+      bucket: task.isDone ? "done" : nextAssignee ? "active" : "inbox",
+      dueDate: dueDate || undefined,
+    });
+    onClose();
+  };
+
+  const handleAddSubtask = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = subtaskInput.trim();
+    if (!trimmed) return;
+    onAddSubtask(trimmed);
+    setSubtaskInput("");
+  };
+
+  const handleAddUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!updateText.trim() && !updateClip) return;
+    await onAddUpdate(updateText.trim(), updateAuthorId || creatorDefaultId, updateClip);
+    setUpdateText("");
+    setUpdateClip(null);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 sm:p-4 backdrop-blur-[1px]"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3 shrink-0">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Edit Task</h2>
+            <p className="text-[10px] text-slate-500">
+              Created by {creatorName} · {formatRelativeTime(task.createdAt)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {task.audio && (
+            <div className="space-y-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                Voice Note
+              </span>
+              <AudioNotePlayer audio={task.audio} />
+            </div>
+          )}
+
+          {/* Core Fields */}
+          <div className="space-y-2.5">
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-slate-600">Title</span>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-900 focus:border-indigo-400 focus:outline-none"
+              />
+            </label>
+
+            <label className="block space-y-1">
+              <span className="text-[11px] font-semibold text-slate-600">Note</span>
+              <textarea
+                rows={2}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="Context, instructions, or link"
+                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none resize-none"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="space-y-1">
+                <span className="text-[11px] font-semibold text-slate-600">Assigned To</span>
+                <select
+                  value={assigneeId}
+                  onChange={(e) => setAssigneeId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-400 focus:outline-none"
+                >
+                  <option value="">None</option>
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-[11px] font-semibold text-slate-600">Due Date</span>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Subtasks Manager */}
+          <div className="space-y-2 border-t border-slate-100 pt-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Subtasks ({task.subtasks.filter((s) => s.isDone).length}/{task.subtasks.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => void handleRunAiBreakdown()}
+                disabled={aiLoading}
+                className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-60"
+              >
+                <Sparkles className="h-3 w-3" />
+                {aiLoading ? "Thinking..." : "AI Break Down"}
+              </button>
+            </div>
+
+            {aiPreview && (
+              <div className="rounded-lg border border-violet-200 bg-violet-50/70 p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-violet-800">
+                    AI Suggestion (Preview)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAiPreview(null)}
+                    className="text-violet-500 hover:text-violet-800"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <ul className="space-y-0.5 text-[11px] text-violet-900 list-disc pl-4">
+                  {aiPreview.subtasks.map((s, i) => (
+                    <li key={i}>{s}</li>
+                  ))}
+                </ul>
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onApplyAiSuggestion(aiPreview);
+                      setAiPreview(null);
+                    }}
+                    className="rounded bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-violet-700"
+                  >
+                    Apply subtasks
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiPreview(null)}
+                    className="rounded px-2 py-1 text-[11px] font-medium text-violet-700 hover:bg-violet-100"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {sortedSubtasks.length > 0 && (
+              <div className="space-y-1">
+                {sortedSubtasks.map((st) => (
+                  <div
+                    key={st.id}
+                    className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/60 px-2.5 py-1.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onToggleSubtask(st.id)}
+                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition ${
+                        st.isDone
+                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          : "border-slate-300 bg-white hover:border-emerald-500"
+                      }`}
+                    >
+                      {st.isDone && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                    </button>
+                    <span
+                      className={`flex-1 text-xs ${
+                        st.isDone ? "text-slate-400 line-through" : "text-slate-800"
+                      }`}
+                    >
+                      {st.title}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteSubtask(st.id)}
+                      className="rounded p-0.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
+                      title="Remove subtask"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={handleAddSubtask} className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={subtaskInput}
+                onChange={(e) => setSubtaskInput(e.target.value)}
+                placeholder="Add subtask"
+                className="flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!subtaskInput.trim()}
+                className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-900 disabled:opacity-40"
+              >
+                Add
+              </button>
+            </form>
+          </div>
+
+          {/* Updates */}
+          <div className="space-y-2 border-t border-slate-100 pt-3">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Updates
+            </h3>
+            {task.updates.length > 0 && (
+              <div className="space-y-1.5">
+                {task.updates.map((u) => (
+                  <div
+                    key={u.id}
+                    className="rounded-md border border-slate-200 bg-slate-50/60 px-2.5 py-1.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between text-[10px] text-slate-500">
+                      <span className="font-semibold text-slate-700">
+                        {memberNameById(members, u.authorId)}
+                      </span>
+                      <span>{formatRelativeTime(u.createdAt)}</span>
+                    </div>
+                    {u.text && <p className="text-xs text-slate-700">{u.text}</p>}
+                    {u.audio && <AudioNotePlayer audio={u.audio} compact />}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <form onSubmit={handleAddUpdate} className="space-y-1.5">
+              {updateClip && (
+                <RecordedClipPreview
+                  clip={updateClip}
+                  onDiscard={() => {
+                    URL.revokeObjectURL(updateClip.previewUrl);
+                    setUpdateClip(null);
+                  }}
+                />
+              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  value={updateAuthorId}
+                  onChange={(e) => setUpdateAuthorId(e.target.value)}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-medium text-slate-700 focus:border-indigo-400 focus:outline-none"
+                  aria-label="Update author"
+                >
+                  {members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={updateText}
+                  onChange={(e) => setUpdateText(e.target.value)}
+                  placeholder="Post a text or voice update"
+                  className="min-w-[140px] flex-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+                />
+                <VoiceRecorderButton onRecorded={setUpdateClip} compact />
+                <button
+                  type="submit"
+                  disabled={!updateText.trim() && !updateClip}
+                  className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                >
+                  Post
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50 px-4 py-2.5 shrink-0">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                onOpenWhatsApp("WhatsApp Message", formatWhatsAppForTask(task, members))
+              }
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Copy for WhatsApp
+            </button>
+            <button
+              type="button"
+              onClick={onDeleteTask}
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Delete
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveFields}
+              className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Save Changes
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const AdminTeamTasksScreen: React.FC = () => {
+  const { isMockMode, authUser } = useLmsStore();
+  const useLiveApi = !isMockMode && Boolean(authUser);
+
+  const [state, setState] = useState<TeamTasksState>(() => localTeamTasksRepo.load());
+  const [syncLoading, setSyncLoading] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<ActiveTab>("people");
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+
+  // Create Task modal state
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newNote, setNewNote] = useState("");
+  const [newDueDate, setNewDueDate] = useState("");
+  const [newAssigneeId, setNewAssigneeId] = useState<string>("");
+  const [newCreatorId, setNewCreatorId] = useState<string>(
+    () => state.lastCreatorId || state.members[0]?.id || ""
+  );
+  const [newClip, setNewClip] = useState<RecordedClip | null>(null);
+  const [creatorError, setCreatorError] = useState(false);
+
+  // Add person state
+  const [addingPerson, setAddingPerson] = useState(false);
+  const [newPersonName, setNewPersonName] = useState("");
+
+  // Toast & modal
+  const [undoToast, setUndoToast] = useState<UndoToast | null>(null);
+  const [waModal, setWaModal] = useState<WhatsAppModalState | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!useLiveApi) {
+      localTeamTasksRepo.save(state);
+    }
+  }, [state, useLiveApi]);
+
+  useEffect(() => {
+    if (!useLiveApi) return;
+    let cancelled = false;
+    setSyncLoading(true);
+    setSyncError(null);
+    teamTasksApi
+      .fetchBoard()
+      .then((remote) => {
+        if (cancelled) return;
+        setState((prev) => ({
+          schemaVersion: 1,
+          members: remote.members,
+          tasks: remote.tasks,
+          lastCreatorId:
+            remote.members.find((m) => m.id === prev.lastCreatorId)?.id ||
+            remote.members[0]?.id ||
+            "",
+        }));
+        setNewCreatorId((prev) => prev || remote.members[0]?.id || "");
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSyncError(err instanceof Error ? err.message : "Failed to load team tasks.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSyncLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [useLiveApi]);
+
+  useEffect(() => {
+    if (!undoToast) return;
+    const t = window.setTimeout(() => setUndoToast(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [undoToast]);
+
+  const activeTasks = useMemo(
+    () => state.tasks.filter((t) => t.bucket === "active" && !t.isDone),
+    [state.tasks]
+  );
+  const unassignedTasks = useMemo(
+    () =>
+      state.tasks
+        .filter((t) => t.bucket === "inbox" && !t.isDone)
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    [state.tasks]
+  );
+  const doneTasks = useMemo(
+    () =>
+      state.tasks
+        .filter((t) => t.isDone || t.bucket === "done")
+        .sort((a, b) => (b.completedAt || b.updatedAt).localeCompare(a.completedAt || a.updatedAt)),
+    [state.tasks]
+  );
+
+  const memberTaskMap = useMemo(() => {
+    const map = new Map<string, TeamTask[]>();
+    for (const m of state.members) map.set(m.id, []);
+    for (const t of activeTasks) {
+      if (t.assigneeId && map.has(t.assigneeId)) {
+        map.get(t.assigneeId)!.push(t);
+      }
+    }
+    for (const [k, list] of map) {
+      map.set(
+        k,
+        list.sort((a, b) => a.sortOrder - b.sortOrder)
+      );
+    }
+    return map;
+  }, [state.members, activeTasks]);
+
+  const freeMembersCount = useMemo(
+    () => state.members.filter((m) => (memberTaskMap.get(m.id)?.length || 0) === 0).length,
+    [state.members, memberTaskMap]
+  );
+
+  const editingTask = useMemo(
+    () => (editingTaskId ? state.tasks.find((t) => t.id === editingTaskId) || null : null),
+    [editingTaskId, state.tasks]
+  );
+
+  const openCreateModal = (presetAssigneeId = "") => {
+    setNewAssigneeId(presetAssigneeId);
+    setCreatorError(false);
+    setCreateOpen(true);
+  };
+
+  const resetCreateForm = () => {
+    if (newClip) URL.revokeObjectURL(newClip.previewUrl);
+    setNewTitle("");
+    setNewNote("");
+    setNewDueDate("");
+    setNewAssigneeId("");
+    setNewClip(null);
+    setCreatorError(false);
+  };
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCreatorId) {
+      setCreatorError(true);
+      return;
+    }
+    const trimmed = newTitle.trim();
+    if (!trimmed && !newClip) return;
+
+    const assigneeId = newAssigneeId || null;
+    const now = new Date().toISOString();
+
+    if (useLiveApi) {
+      try {
+        let audioBase64: string | undefined;
+        if (newClip) audioBase64 = await blobToBase64(newClip.blob);
+        const created = await teamTasksApi.createTask({
+          title: trimmed,
+          note: newNote.trim() || undefined,
+          assigneeId,
+          createdById: newCreatorId,
+          dueDate: newDueDate || undefined,
+          audioBase64,
+          audioMimeType: newClip?.mimeType,
+          audioDurationSec: newClip?.durationSec,
+        });
+        setState((prev) => ({
+          ...prev,
+          lastCreatorId: newCreatorId,
+          tasks: [...prev.tasks, created],
+        }));
+      } catch (err) {
+        setSyncError(err instanceof Error ? err.message : "Failed to create task.");
+        return;
+      }
+      resetCreateForm();
+      setCreateOpen(false);
+      if (!assigneeId) setActiveTab("unassigned");
+      else {
+        setActiveTab("people");
+        if (selectedPersonId && selectedPersonId !== assigneeId) {
+          setSelectedPersonId(assigneeId);
+        }
+      }
+      return;
+    }
+
+    let audio: TeamTaskAudio | undefined;
+
+    if (newClip) {
+      const audioId = makeId("aud");
+      const storageKey = `task_${audioId}`;
+      try {
+        await saveAudioBlob(storageKey, newClip.blob);
+      } catch {
+        // continue saving task metadata
+      }
+      audio = {
+        id: audioId,
+        storageKey,
+        mimeType: newClip.mimeType,
+        durationSec: newClip.durationSec,
+        transcript: mockAiTranscribe(newClip.durationSec),
+        transcriptStatus: "ready",
+        createdAt: now,
+      };
+    }
+
+    const bucket = assigneeId ? "active" : "inbox";
+    const siblings = state.tasks.filter(
+      (t) => !t.isDone && t.bucket === bucket && (bucket === "inbox" || t.assigneeId === assigneeId)
+    );
+    const nextOrder = siblings.length > 0 ? Math.max(...siblings.map((s) => s.sortOrder)) + 1 : 0;
+
+    const newTask: TeamTask = {
+      id: makeId("t"),
+      title: trimmed || `Voice task (${formatDuration(newClip?.durationSec || 0)})`,
+      note: newNote.trim() || undefined,
+      assigneeId,
+      createdById: newCreatorId,
+      bucket,
+      isDone: false,
+      sortOrder: nextOrder,
+      dueDate: newDueDate || undefined,
+      audio,
+      subtasks: [],
+      updates: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    setState((prev) => ({
+      ...prev,
+      lastCreatorId: newCreatorId,
+      tasks: [...prev.tasks, newTask],
+    }));
+
+    resetCreateForm();
+    setCreateOpen(false);
+    if (!assigneeId) setActiveTab("unassigned");
+    else {
+      setActiveTab("people");
+      if (selectedPersonId && selectedPersonId !== assigneeId) {
+        setSelectedPersonId(assigneeId);
+      }
+    }
+  };
+
+  const handleAddPerson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newPersonName.trim();
+    if (!name) return;
+    if (state.members.some((m) => m.name.toLowerCase() === name.toLowerCase())) {
+      setNewPersonName("");
+      setAddingPerson(false);
+      return;
+    }
+    if (useLiveApi) {
+      try {
+        const member = await teamTasksApi.addMember(name);
+        setState((prev) => ({
+          ...prev,
+          members: [...prev.members, member],
+          lastCreatorId: prev.lastCreatorId || member.id,
+        }));
+        if (!newCreatorId) setNewCreatorId(member.id);
+      } catch (err) {
+        setSyncError(err instanceof Error ? err.message : "Failed to add team member.");
+      }
+      setNewPersonName("");
+      setAddingPerson(false);
+      return;
+    }
+    const member: TeamMember = {
+      id: makeId("m"),
+      name,
+      createdAt: new Date().toISOString(),
+    };
+    setState((prev) => ({
+      ...prev,
+      members: [...prev.members, member],
+      lastCreatorId: prev.lastCreatorId || member.id,
+    }));
+    if (!newCreatorId) setNewCreatorId(member.id);
+    setNewPersonName("");
+    setAddingPerson(false);
+  };
+
+  const updateTask = (taskId: string, patch: Partial<TeamTask>) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (t.id === taskId ? { ...t, ...patch, updatedAt: now } : t)),
+    }));
+    if (useLiveApi) {
+      void teamTasksApi
+        .updateTask(taskId, {
+          title: patch.title,
+          note: patch.note,
+          assigneeId: patch.assigneeId,
+          dueDate: patch.dueDate,
+          isDone: patch.isDone,
+        })
+        .catch((err) => {
+          setSyncError(err instanceof Error ? err.message : "Failed to update task.");
+        });
+    }
+  };
+
+  const toggleTaskDone = (task: TeamTask) => {
+    const now = new Date().toISOString();
+    const nextDone = !task.isDone;
+    if (nextDone) {
+      setUndoToast({ message: `Completed: ${task.title}`, taskSnapshot: task });
+    }
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === task.id
+          ? {
+              ...t,
+              isDone: nextDone,
+              bucket: nextDone ? "done" : t.assigneeId ? "active" : "inbox",
+              completedAt: nextDone ? now : undefined,
+              updatedAt: now,
+            }
+          : t
+      ),
+    }));
+    if (useLiveApi) {
+      void teamTasksApi.updateTask(task.id, { isDone: nextDone }).catch((err) => {
+        setSyncError(err instanceof Error ? err.message : "Failed to update task status.");
+      });
+    }
+  };
+
+  const handleUndoDone = () => {
+    if (!undoToast) return;
+    const snap = undoToast.taskSnapshot;
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (t.id === snap.id ? snap : t)),
+    }));
+    if (useLiveApi) {
+      void teamTasksApi.updateTask(snap.id, { isDone: snap.isDone }).catch(() => {});
+    }
+    setUndoToast(null);
+  };
+
+  const deleteTask = (task: TeamTask) => {
+    if (task.audio?.storageKey) void deleteAudioBlob(task.audio.storageKey);
+    for (const u of task.updates) {
+      if (u.audio?.storageKey) void deleteAudioBlob(u.audio.storageKey);
+    }
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.filter((t) => t.id !== task.id),
+    }));
+    if (editingTaskId === task.id) setEditingTaskId(null);
+    if (useLiveApi) {
+      void teamTasksApi.deleteTask(task.id).catch((err) => {
+        setSyncError(err instanceof Error ? err.message : "Failed to delete task.");
+      });
+    }
+  };
+
+  const handleReorder = (reordered: TeamTask[]) => {
+    const orderMap = new Map(reordered.map((t, idx) => [t.id, idx]));
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => (orderMap.has(t.id) ? { ...t, sortOrder: orderMap.get(t.id)! } : t)),
+    }));
+    if (useLiveApi && reordered.length > 0) {
+      void teamTasksApi.reorderTasks(reordered.map((t) => t.id)).catch(() => {});
+    }
+  };
+
+  const addSubtask = (taskId: string, title: string) => {
+    if (useLiveApi) {
+      void teamTasksApi
+        .addSubtask(taskId, title)
+        .then((created) => {
+          setState((prev) => ({
+            ...prev,
+            tasks: prev.tasks.map((t) =>
+              t.id === taskId
+                ? { ...t, subtasks: [...t.subtasks, created], updatedAt: created.createdAt }
+                : t
+            ),
+          }));
+        })
+        .catch((err) => {
+          setSyncError(err instanceof Error ? err.message : "Failed to add subtask.");
+        });
+      return;
+    }
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const nextOrder =
+          t.subtasks.length > 0 ? Math.max(...t.subtasks.map((s) => s.sortOrder)) + 1 : 0;
+        return {
+          ...t,
+          subtasks: [
+            ...t.subtasks,
+            {
+              id: makeId("st"),
+              taskId,
+              title,
+              isDone: false,
+              sortOrder: nextOrder,
+              createdAt: now,
+            },
+          ],
+          updatedAt: now,
+        };
+      }),
+    }));
+  };
+
+  const toggleSubtask = (taskId: string, subtaskId: string) => {
+    const now = new Date().toISOString();
+    const target = state.tasks.find((t) => t.id === taskId)?.subtasks.find((s) => s.id === subtaskId);
+    const nextDone = target ? !target.isDone : true;
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        return {
+          ...t,
+          subtasks: t.subtasks.map((s) =>
+            s.id === subtaskId
+              ? { ...s, isDone: !s.isDone, completedAt: !s.isDone ? now : undefined }
+              : s
+          ),
+          updatedAt: now,
+        };
+      }),
+    }));
+    if (useLiveApi) {
+      void teamTasksApi.updateSubtask(subtaskId, { isDone: nextDone }).catch(() => {});
+    }
+  };
+
+  const deleteSubtask = (taskId: string, subtaskId: string) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? { ...t, subtasks: t.subtasks.filter((s) => s.id !== subtaskId), updatedAt: now }
+          : t
+      ),
+    }));
+    if (useLiveApi) {
+      void teamTasksApi.deleteSubtask(subtaskId).catch(() => {});
+    }
+  };
+
+  const addUpdate = async (
+    taskId: string,
+    text: string,
+    authorId: string,
+    clip?: RecordedClip | null
+  ) => {
+    if (useLiveApi) {
+      try {
+        let audioBase64: string | undefined;
+        if (clip) audioBase64 = await blobToBase64(clip.blob);
+        const created = await teamTasksApi.addUpdate(taskId, {
+          authorId,
+          text: text || undefined,
+          audioBase64,
+          audioMimeType: clip?.mimeType,
+          audioDurationSec: clip?.durationSec,
+        });
+        if (clip) URL.revokeObjectURL(clip.previewUrl);
+        setState((prev) => ({
+          ...prev,
+          tasks: prev.tasks.map((t) =>
+            t.id === taskId
+              ? { ...t, updates: [...t.updates, created], updatedAt: created.createdAt }
+              : t
+          ),
+        }));
+      } catch (err) {
+        setSyncError(err instanceof Error ? err.message : "Failed to post update.");
+      }
+      return;
+    }
+    const now = new Date().toISOString();
+    let audio: TeamTaskAudio | undefined;
+    if (clip) {
+      const audioId = makeId("aud");
+      const storageKey = `upd_${audioId}`;
+      try {
+        await saveAudioBlob(storageKey, clip.blob);
+      } catch {
+        // ignore
+      }
+      audio = {
+        id: audioId,
+        storageKey,
+        mimeType: clip.mimeType,
+        durationSec: clip.durationSec,
+        transcript: mockAiTranscribe(clip.durationSec),
+        transcriptStatus: "ready",
+        createdAt: now,
+      };
+      URL.revokeObjectURL(clip.previewUrl);
+    }
+
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              updates: [
+                ...t.updates,
+                {
+                  id: makeId("u"),
+                  taskId,
+                  authorId,
+                  text: text || undefined,
+                  audio,
+                  createdAt: now,
+                },
+              ],
+              updatedAt: now,
+            }
+          : t
+      ),
+    }));
+  };
+
+  const applyAiSuggestion = (taskId: string, suggestion: AiBreakdownSuggestion) => {
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) => {
+        if (t.id !== taskId) return t;
+        const baseOrder =
+          t.subtasks.length > 0 ? Math.max(...t.subtasks.map((s) => s.sortOrder)) + 1 : 0;
+        const existingTitles = new Set(t.subtasks.map((s) => s.title.toLowerCase()));
+        const added = suggestion.subtasks
+          .filter((s) => !existingTitles.has(s.toLowerCase()))
+          .map((title, i) => ({
+            id: makeId("st"),
+            taskId,
+            title,
+            isDone: false,
+            sortOrder: baseOrder + i,
+            createdAt: now,
+          }));
+        return {
+          ...t,
+          title: suggestion.polishedTitle || t.title,
+          subtasks: [...t.subtasks, ...added],
+          updatedAt: now,
+        };
+      }),
+    }));
+  };
+
+  const openWhatsApp = (title: string, text: string) => {
+    setCopied(false);
+    setWaModal({ title, text });
+  };
+
+  const handleCopyModalText = async () => {
+    if (!waModal) return;
+    const ok = await copyText(waModal.text);
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const visibleMembers = selectedPersonId
+    ? state.members.filter((m) => m.id === selectedPersonId)
+    : state.members;
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-3.5 pb-10">
+      {/* Top Hinglish Banter Banner */}
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-center">
+        <p className="text-xs sm:text-sm font-semibold text-amber-900">
+          Jo kaam yahan nahi likha hai, wo kaam maana nahi jayega.
+        </p>
+      </div>
+
+      {syncError && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <span>{syncError}</span>
+          <button type="button" onClick={() => setSyncError(null)} className="text-rose-500 hover:text-rose-800">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Compact Header */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Team Tasks</h1>
+          <p className="text-[11px] text-slate-500">
+            {useLiveApi ? (syncLoading ? "Syncing..." : "Synced") : "Local preview"} ·{" "}
+            {activeTasks.length} active · {unassignedTasks.length} unassigned ·{" "}
+            <span className={freeMembersCount > 0 ? "font-semibold text-amber-700" : ""}>
+              {freeMembersCount} free
+            </span>
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => openCreateModal(selectedPersonId || "")}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Create Task
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              openWhatsApp(
+                "Team Tasks Summary",
+                formatWhatsAppFullSummary(state.members, state.tasks)
+              )
+            }
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            Copy for WhatsApp
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const reset = localTeamTasksRepo.reset();
+              setState(reset);
+              setSelectedPersonId(null);
+              setEditingTaskId(null);
+              setNewCreatorId(reset.lastCreatorId);
+            }}
+            className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+            title="Reset demo data"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Team Filter Strip */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedPersonId(null);
+            setActiveTab("people");
+          }}
+          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition border ${
+            selectedPersonId === null && activeTab === "people"
+              ? "border-slate-900 bg-slate-900 text-white"
+              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          All ({state.members.length})
+        </button>
+
+        {state.members.map((m) => {
+          const count = memberTaskMap.get(m.id)?.length || 0;
+          const isFree = count === 0;
+          const isSelected = selectedPersonId === m.id && activeTab === "people";
+          return (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => {
+                setSelectedPersonId(isSelected ? null : m.id);
+                setActiveTab("people");
+              }}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition border ${
+                isSelected
+                  ? "border-indigo-600 bg-indigo-600 text-white"
+                  : isFree
+                  ? "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              <span>{m.name}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
+                  isSelected
+                    ? "bg-white/20 text-white"
+                    : isFree
+                    ? "bg-amber-200 text-amber-900"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {isFree ? "Free" : count}
+              </span>
+            </button>
+          );
+        })}
+
+        {addingPerson ? (
+          <form onSubmit={handleAddPerson} className="inline-flex items-center gap-1">
+            <input
+              type="text"
+              autoFocus
+              value={newPersonName}
+              onChange={(e) => setNewPersonName(e.target.value)}
+              placeholder="Name"
+              className="w-24 rounded-full border border-indigo-300 bg-white px-2.5 py-1 text-[11px] focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-full bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white"
+            >
+              Add
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAddingPerson(false);
+                setNewPersonName("");
+              }}
+              className="rounded-full p-0.5 text-slate-400 hover:bg-slate-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAddingPerson(true)}
+            className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-indigo-400 hover:text-indigo-700"
+          >
+            <UserPlus className="h-3 w-3" />
+            Add Person
+          </button>
+        )}
+      </div>
+
+      {/* Tabs */}
+      <div className="flex items-center gap-1 border-b border-slate-200">
+        {(
+          [
+            { id: "people", label: "People", count: activeTasks.length },
+            { id: "unassigned", label: "Unassigned Tasks", count: unassignedTasks.length },
+            { id: "done", label: "Done", count: doneTasks.length },
+          ] as Array<{ id: ActiveTab; label: string; count: number }>
+        ).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`relative inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${
+              activeTab === tab.id ? "text-indigo-700" : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            <span>{tab.label}</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                activeTab === tab.id
+                  ? "bg-indigo-100 text-indigo-700"
+                  : "bg-slate-100 text-slate-500"
+              }`}
+            >
+              {tab.count}
+            </span>
+            {activeTab === tab.id && (
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-indigo-600" />
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* People Tab */}
+      {activeTab === "people" && (
+        <div className="space-y-3.5">
+          {visibleMembers.map((member) => {
+            const list = memberTaskMap.get(member.id) || [];
+            const isFree = list.length === 0;
+            return (
+              <section key={member.id} className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 px-0.5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                      {member.name}
+                    </h2>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                        isFree ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {isFree ? "Free" : list.length}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {!isFree && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openWhatsApp(
+                            `${member.name} — Task List`,
+                            formatWhatsAppForPerson(member, state.tasks, state.members)
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 hover:bg-emerald-50"
+                      >
+                        <MessageCircle className="h-3 w-3" />
+                        Copy
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => openCreateModal(member.id)}
+                      className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium text-indigo-600 hover:bg-indigo-50"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Add
+                    </button>
+                  </div>
+                </div>
+
+                {isFree ? (
+                  <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/40 px-3 py-2 text-xs text-amber-800">
+                    No active tasks assigned.
+                  </div>
+                ) : (
+                  <Reorder.Group
+                    axis="y"
+                    values={list}
+                    onReorder={handleReorder}
+                    className="space-y-1.5"
+                  >
+                    {list.map((task) => (
+                      <TaskRow
+                        key={task.id}
+                        task={task}
+                        canReorder
+                        members={state.members}
+                        onToggleDone={() => toggleTaskDone(task)}
+                        onToggleSubtask={(stId) => toggleSubtask(task.id, stId)}
+                        onOpenEdit={() => setEditingTaskId(task.id)}
+                      />
+                    ))}
+                  </Reorder.Group>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Unassigned Tasks Tab */}
+      {activeTab === "unassigned" && (
+        <div className="space-y-2">
+          {unassignedTasks.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-xs text-slate-500">
+              No unassigned tasks.
+            </div>
+          ) : (
+            <Reorder.Group
+              axis="y"
+              values={unassignedTasks}
+              onReorder={handleReorder}
+              className="space-y-1.5"
+            >
+              {unassignedTasks.map((task) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  canReorder
+                  members={state.members}
+                  onToggleDone={() => toggleTaskDone(task)}
+                  onToggleSubtask={(stId) => toggleSubtask(task.id, stId)}
+                  onOpenEdit={() => setEditingTaskId(task.id)}
+                />
+              ))}
+            </Reorder.Group>
+          )}
+        </div>
+      )}
+
+      {/* Done Tab */}
+      {activeTab === "done" && (
+        <div className="space-y-1.5">
+          {doneTasks.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-xs text-slate-500">
+              No completed tasks yet.
+            </div>
+          ) : (
+            <Reorder.Group axis="y" values={doneTasks} onReorder={() => {}} className="space-y-1.5">
+              {doneTasks.map((task) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  canReorder={false}
+                  members={state.members}
+                  onToggleDone={() => toggleTaskDone(task)}
+                  onToggleSubtask={(stId) => toggleSubtask(task.id, stId)}
+                  onOpenEdit={() => setEditingTaskId(task.id)}
+                />
+              ))}
+            </Reorder.Group>
+          )}
+        </div>
+      )}
+
+      {/* Edit Task Modal */}
+      {editingTask && (
+        <EditTaskModal
+          task={editingTask}
+          members={state.members}
+          creatorDefaultId={newCreatorId || state.members[0]?.id || ""}
+          onClose={() => setEditingTaskId(null)}
+          onUpdateTask={(patch) => updateTask(editingTask.id, patch)}
+          onDeleteTask={() => deleteTask(editingTask)}
+          onAddSubtask={(title) => addSubtask(editingTask.id, title)}
+          onToggleSubtask={(stId) => toggleSubtask(editingTask.id, stId)}
+          onDeleteSubtask={(stId) => deleteSubtask(editingTask.id, stId)}
+          onAddUpdate={(text, authorId, clip) =>
+            addUpdate(editingTask.id, text, authorId, clip)
+          }
+          onOpenWhatsApp={openWhatsApp}
+          onApplyAiSuggestion={(sug) => applyAiSuggestion(editingTask.id, sug)}
+          useLiveApi={useLiveApi}
+        />
+      )}
+
+      {/* Create Task Modal */}
+      {createOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+          onClick={() => setCreateOpen(false)}
+        >
+          <form
+            onSubmit={handleCreateTask}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+              <h2 className="text-sm font-bold text-slate-900">Create Task</h2>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-600">Title</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newTitle}
+                    onChange={(e) => setNewTitle(e.target.value)}
+                    placeholder="Write task title or record a voice note"
+                    className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                  />
+                  <VoiceRecorderButton onRecorded={setNewClip} compact />
+                </div>
+              </div>
+
+              {newClip && (
+                <RecordedClipPreview
+                  clip={newClip}
+                  onDiscard={() => {
+                    URL.revokeObjectURL(newClip.previewUrl);
+                    setNewClip(null);
+                  }}
+                />
+              )}
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-semibold text-slate-600">Note (Optional)</label>
+                <textarea
+                  rows={2}
+                  value={newNote}
+                  onChange={(e) => setNewNote(e.target.value)}
+                  placeholder="Context, instructions, or link"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none resize-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <label className="space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    Created By <span className="text-rose-500">*</span>
+                  </span>
+                  <select
+                    value={newCreatorId}
+                    onChange={(e) => {
+                      setNewCreatorId(e.target.value);
+                      setCreatorError(false);
+                    }}
+                    className={`w-full rounded-lg border bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:outline-none ${
+                      creatorError
+                        ? "border-rose-400 ring-2 ring-rose-100"
+                        : "border-slate-200 focus:border-indigo-400"
+                    }`}
+                  >
+                    <option value="">Select name</option>
+                    {state.members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-600">Assigned To</span>
+                  <select
+                    value={newAssigneeId}
+                    onChange={(e) => setNewAssigneeId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 focus:border-indigo-400 focus:outline-none"
+                  >
+                    <option value="">None</option>
+                    {state.members.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-semibold text-slate-600">Due Date (Optional)</span>
+                <input
+                  type="date"
+                  value={newDueDate}
+                  onChange={(e) => setNewDueDate(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+                />
+              </label>
+
+              {creatorError && (
+                <p className="text-[11px] font-medium text-rose-600">
+                  Please select who created this task.
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50 px-4 py-2.5">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(false)}
+                className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!newTitle.trim() && !newClip}
+                className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+              >
+                Save Task
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Undo Toast */}
+      {undoToast && (
+        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 flex items-center gap-3 rounded-lg bg-slate-900 px-3.5 py-2 text-xs text-white shadow-lg">
+          <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+          <span className="max-w-[220px] truncate">{undoToast.message}</span>
+          <button
+            type="button"
+            onClick={handleUndoDone}
+            className="rounded bg-white/15 px-2 py-0.5 font-semibold text-white hover:bg-white/25"
+          >
+            Undo
+          </button>
+        </div>
+      )}
+
+      {/* WhatsApp Preview & Copy Modal */}
+      {waModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+          onClick={() => setWaModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 bg-emerald-50/70 px-4 py-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
+                <MessageCircle className="h-4 w-4 text-emerald-600" />
+                {waModal.title}
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaModal(null)}
+                className="rounded p-1 text-slate-500 hover:bg-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <div className="rounded-lg border border-emerald-100 bg-[#efeae2] p-3">
+                <div className="rounded-md bg-[#d9fdd3] px-3 py-2 text-xs leading-relaxed text-slate-900 whitespace-pre-wrap shadow-sm">
+                  {waModal.text}
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWaModal(null)}
+                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyModalText}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copied ? "Copied" : "Copy Message"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
