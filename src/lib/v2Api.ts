@@ -467,6 +467,11 @@ export const v2Api = {
   // Batch Operations (Lectures, Transcripts, Materials, Assignments, Submissions, Logbooks)
   getBatchLectures: (batchId: string) =>
     request<{ lectures: any[] }>(`/api/v2/batches/${batchId}/lectures`),
+  generateLectureMeet: (batchId: string) =>
+    request<{ meetMeta: any }>(`/api/v2/batches/${batchId}/lectures/generate-meet`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    }),
   createLecture: (
     batchId: string,
     body: {
@@ -478,12 +483,35 @@ export const v2Api = {
       scheduledAt?: string;
       description?: string;
       status?: string;
+      autoCreateMeet?: boolean;
+      hostEmail?: string;
+      meetMeta?: any;
     }
   ) =>
     request<{ lecture: any }>(`/api/v2/batches/${batchId}/lectures`, {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  triggerLectureBot: (
+    batchId: string,
+    lectureId: string,
+    body?: { staySec?: number; headless?: boolean }
+  ) =>
+    request<{ triggered: boolean; pid: number | null; meetUrl: string; message: string }>(
+      `/api/v2/batches/${batchId}/lectures/${lectureId}/trigger-bot`,
+      {
+        method: "POST",
+        body: JSON.stringify(body || {}),
+      }
+    ),
+  syncLectureMeet: (batchId: string, lectureId: string, body?: { hostEmail?: string }) =>
+    request<{ synced: boolean; lecture: any; meetSync: any }>(
+      `/api/v2/batches/${batchId}/lectures/${lectureId}/sync-meet`,
+      {
+        method: "POST",
+        body: JSON.stringify(body || {}),
+      }
+    ),
   updateLecture: (
     batchId: string,
     lectureId: string,

@@ -402,7 +402,7 @@ interface LmsStoreContextValue {
   addStudentToBatch: (batchId: string, input: { name: string; phone: string; email: string; rollNumber: string; collegeName: string }) => Promise<Student>;
   assignExistingStudentsToBatch: (batchId: string, userIds: string[]) => Promise<void>;
   removeStudentFromBatch: (studentId: string, batchId?: string) => void;
-  scheduleLecture: (batchId: string, input: { title: string; date: string; time: string; durationMins: number; classLink?: string; videoUrl?: string; description?: string }) => Promise<Lecture>;
+  scheduleLecture: (batchId: string, input: { title: string; date: string; time: string; durationMins: number; classLink?: string; videoUrl?: string; description?: string; autoCreateMeet?: boolean; hostEmail?: string; meetMeta?: any }) => Promise<Lecture>;
   updateLectureVideoUrl: (batchId: string, lectureId: string, videoUrl: string | null) => Promise<void>;
   uploadStudyMaterial: (batchId: string, input: { title: string; type: StudyMaterial["type"]; sizeLabel: string; url?: string; content?: string; file?: File }) => Promise<StudyMaterial>;
   createAssignment: (batchId: string, input: { title: string; dueDate: string; maxMarks: number; description: string; attachmentUrl?: string }) => Promise<Assignment>;
@@ -1345,7 +1345,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const scheduleLecture = async (
     batchId: string,
-    input: { title: string; date: string; time: string; durationMins: number; classLink?: string; videoUrl?: string; description?: string }
+    input: { title: string; date: string; time: string; durationMins: number; classLink?: string; videoUrl?: string; description?: string; autoCreateMeet?: boolean; hostEmail?: string; meetMeta?: any }
   ): Promise<Lecture> => {
     const cleanClassLink = input.classLink?.trim() || undefined;
     if (!USE_MOCK_DATA) {
@@ -1356,6 +1356,9 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         durationMinutes: input.durationMins,
         date: input.date || undefined,
         description: input.description?.trim() || undefined,
+        autoCreateMeet: input.autoCreateMeet,
+        hostEmail: input.hostEmail?.trim() || undefined,
+        meetMeta: input.meetMeta || undefined,
       });
       const created = mapApiLecture(res.lecture, batchId);
       setLectures((prev) => [created, ...prev]);
