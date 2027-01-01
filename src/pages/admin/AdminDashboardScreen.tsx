@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  BarChart3,
   CheckCircle2,
   ClipboardList,
   Layers,
@@ -114,7 +115,7 @@ export const AdminDashboardScreen: React.FC = () => {
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Operations
         </h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           <EntityNavCard
             to="/mentors"
             title="Mentor Management"
@@ -135,9 +136,17 @@ export const AdminDashboardScreen: React.FC = () => {
             to="/admin/telegram"
             title="Central Messaging System"
             description="Centralized learner Telegram chats, delivery status & manual verification."
-            meta="Mock JSON preview"
+            meta="Live & read-only Mentor view"
             icon={<MessageSquare className="h-6 w-6" />}
             accent="violet"
+          />
+          <EntityNavCard
+            to="/admin/analytics"
+            title="In-House Analytics"
+            description="Student & mentor logins, clicks, activities, devices & daily rollups."
+            meta="Zero third-party SaaS"
+            icon={<BarChart3 className="h-6 w-6" />}
+            accent="orange"
           />
         </div>
       </div>

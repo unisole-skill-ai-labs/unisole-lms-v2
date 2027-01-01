@@ -2,6 +2,7 @@ import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
+  BarChart3,
   Bell,
   BookOpen,
   CheckCheck,
@@ -354,6 +355,7 @@ export const AppShell: React.FC = () => {
     { to: "/mentors", label: "Mentor Management", shortLabel: "Mentors", icon: <UserCheck className="h-4 w-4" /> },
     { to: "/batches", label: "Batches", shortLabel: "Batches", icon: <Layers className="h-4 w-4" /> },
     { to: "/admin/telegram", label: "Central Messaging System", shortLabel: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
+    { to: "/admin/analytics", label: "In-House Analytics", shortLabel: "Analytics", icon: <BarChart3 className="h-4 w-4" /> },
   ];
 
   const mentorBatches =
