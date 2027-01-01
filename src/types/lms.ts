@@ -68,6 +68,7 @@ export interface Student {
   telegramVerified: boolean;
   telegramHandle?: string;
   telegramLinkedAt?: string;
+  isTestLearner?: boolean;
 }
 
 export interface Lecture {
