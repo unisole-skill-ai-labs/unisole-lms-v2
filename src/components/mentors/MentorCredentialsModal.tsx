@@ -16,7 +16,7 @@ export const MentorCredentialsModal: React.FC<MentorCredentialsModalProps> = ({
   const [copied, setCopied] = useState(false);
 
   const portalUrl =
-    typeof window !== "undefined" ? `${window.location.origin}/admin/login` : "/admin/login";
+    typeof window !== "undefined" ? `${window.location.origin}/mentor/login` : "/mentor/login";
   const primaryId = credentials.email || credentials.username;
   const shareText = [
     `Hello ${mentorName},`,
