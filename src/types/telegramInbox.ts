@@ -13,6 +13,7 @@ export type TelegramMessageChannel = "ADMIN" | "TELEGRAM";
 export type TelegramDeliveryStatus = "sent" | "delivered" | "read" | "failed";
 
 export type TelegramVerificationMethod =
+  | "deep_link"
   | "auto_phone_match"
   | "telegram_widget"
   | "manual_admin_override"

@@ -32,6 +32,7 @@ export function useTelegramBotStatus(options: {
   const [botUsername, setBotUsername] = useState<string>(
     USE_MOCK_DATA ? MOCK_DEFAULT_BOT_USERNAME : ENV_BOT_USERNAME
   );
+  const [deepLinkUrl, setDeepLinkUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(!USE_MOCK_DATA && !masquerade);
   const [error, setError] = useState<string | null>(null);
   const onLinkedRef = useRef(onLinked);
@@ -74,6 +75,16 @@ export function useTelegramBotStatus(options: {
         : null;
       setLinked(isLinked);
       setHandle(cleanHandle);
+      if (!isLinked) {
+        v2Api
+          .createTelegramDeepLink()
+          .then((dl) => {
+            if (dl?.telegramUrl) setDeepLinkUrl(dl.telegramUrl);
+          })
+          .catch(() => {});
+      } else {
+        setDeepLinkUrl(null);
+      }
       if (isLinked && !initialLinkedRef.current && onLinkedRef.current) {
         onLinkedRef.current(cleanHandle);
       }
@@ -104,6 +115,14 @@ export function useTelegramBotStatus(options: {
           : null;
         setLinked(isLinked);
         setHandle(cleanHandle);
+        if (!isLinked) {
+          v2Api
+            .createTelegramDeepLink()
+            .then((dl) => {
+              if (active && dl?.telegramUrl) setDeepLinkUrl(dl.telegramUrl);
+            })
+            .catch(() => {});
+        }
         if (isLinked && !initialLinkedRef.current && onLinkedRef.current) {
           onLinkedRef.current(cleanHandle);
         }
@@ -121,8 +140,9 @@ export function useTelegramBotStatus(options: {
     };
   }, [masquerade]);
 
-  const telegramUrl =
-    !masquerade && botUsername ? `https://t.me/${botUsername}?start=link` : null;
+  const telegramUrl = masquerade
+    ? null
+    : deepLinkUrl || (botUsername ? `https://t.me/${botUsername}?start=link` : null);
 
   return {
     botUsername,
@@ -178,8 +198,9 @@ export const TelegramConnectBanner: React.FC<TelegramConnectBannerProps> = ({
                   "Telegram"
                 )}{" "}
                 to get live class links, announcements, and reminders directly via DM. Tap{" "}
-                <strong className="font-semibold text-amber-950">Start</strong> and share your
-                registered number
+                <strong className="font-semibold text-amber-950">Connect Telegram</strong> and press{" "}
+                <strong className="font-semibold text-amber-950">Start</strong> — works even if your
+                Telegram number is different from your registered number
                 {displayPhone ? (
                   <>
                     {" "}

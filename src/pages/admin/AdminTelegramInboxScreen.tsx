@@ -89,6 +89,8 @@ function hasFailedMessage(thread: TelegramLearnerThread): boolean {
 
 function verificationMethodLabel(method: TelegramVerificationMethod): string {
   switch (method) {
+    case "deep_link":
+      return "One-Time Deep Link";
     case "manual_admin_override":
       return "Manual Admin Bypass";
     case "telegram_widget":

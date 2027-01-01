@@ -732,6 +732,16 @@ export const v2Api = {
       telegramUsername: string | null;
       botUsername: string;
     }>("/api/telegram-bot/me"),
+  createTelegramDeepLink: () =>
+    request<{
+      ok: boolean;
+      botUsername: string;
+      token: string;
+      expiresAt: string;
+      telegramUrl: string;
+    }>("/api/telegram-bot/me/deep-link", {
+      method: "POST",
+    }),
   getTelegramBatchStats: () =>
     request<{ stats: Record<string, { total: number; linked: number }>; botUsername: string }>(
       "/api/telegram-bot/batches/stats"
