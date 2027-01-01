@@ -4,6 +4,7 @@ import {
   Check,
   CheckCheck,
   ChevronRight,
+  Link2,
   MessageSquare,
   Paperclip,
   Search,
@@ -14,6 +15,7 @@ import {
 import { Link, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
+import { v2Api } from "@/lib/v2Api";
 
 function getInitials(name: string): string {
   return (
@@ -429,14 +431,22 @@ export const InboxStudentsListScreen: React.FC = () => {
 
 export const StudentMessageScreen: React.FC = () => {
   const { batchId, studentId } = useParams<{ batchId: string; studentId: string }>();
-  const { batches, students, messages, sendChatMessage, markThreadRead, persona } = useLmsStore();
+  const { batches, students, messages, sendChatMessage, markThreadRead, persona, isMockMode } = useLmsStore();
   const isAdmin = persona === "admin";
   const [channelTab, setChannelTab] = useState<"all" | "mentor" | "admin">("all");
   const [replyChannel, setReplyChannel] = useState<"mentor" | "admin">("mentor");
   const [text, setText] = useState("");
   const [attachment, setAttachment] = useState("");
   const [showAttachment, setShowAttachment] = useState(false);
+  const [tgLinkModalOpen, setTgLinkModalOpen] = useState(false);
+  const [tgLinkToast, setTgLinkToast] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!tgLinkToast) return;
+    const t = window.setTimeout(() => setTgLinkToast(null), 2600);
+    return () => window.clearTimeout(t);
+  }, [tgLinkToast]);
 
   const batch = batches.find((b) => b.id === batchId);
   const student = students.find((s) => s.id === studentId);
@@ -486,6 +496,25 @@ export const StudentMessageScreen: React.FC = () => {
     setShowAttachment(false);
   };
 
+  const previewDeepLink = `https://t.me/UnisoleCampusBot?start=tg_${student.id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).padEnd(8, "0")}preview`;
+  const previewLinkMsg = `Hi ${student.name}, to link your Telegram and get class alerts, click on this link:\n${previewDeepLink}\n(Valid for 15 minutes — works even if your Telegram number is different.)`;
+
+  const handleConfirmSendTgLink = async () => {
+    if (!isMockMode) {
+      try {
+        await v2Api.sendMentorTelegramLink(batch.id, student.id);
+        setTgLinkModalOpen(false);
+        setTgLinkToast(`Telegram verification link sent to ${student.name}.`);
+      } catch (err: any) {
+        setTgLinkToast(err?.message || "Failed to send Telegram link.");
+      }
+      return;
+    }
+    sendChatMessage(batch.id, student.id, "mentor", previewLinkMsg, "", "mentor");
+    setTgLinkModalOpen(false);
+    setTgLinkToast(`Telegram verification link sent to ${student.name} (preview).`);
+  };
+
   let lastDateLabel = "";
 
   return (
@@ -520,6 +549,19 @@ export const StudentMessageScreen: React.FC = () => {
             </p>
           </div>
         </Link>
+
+        {!student.telegramVerified && (
+          <button
+            type="button"
+            onClick={() => setTgLinkModalOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-100"
+            title="Send Telegram verification link in Mentor Chat"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Send Telegram Link</span>
+            <span className="sm:hidden">TG Link</span>
+          </button>
+        )}
 
         {isAdmin && (
           <div className="hidden sm:flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 p-0.5 shrink-0">
@@ -769,6 +811,66 @@ export const StudentMessageScreen: React.FC = () => {
           </button>
         </div>
       </form>
+
+      {tgLinkToast && (
+        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-lg">
+          {tgLinkToast}
+        </div>
+      )}
+
+      {tgLinkModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Send Telegram Verification Link
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Sends a one-time link to <strong>{student.name}</strong> inside Mentor Chat.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTgLinkModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 p-5">
+              <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 text-xs leading-relaxed text-slate-800 whitespace-pre-wrap">
+                {previewLinkMsg}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Frontend design preview — live one-time deep-link token generation will be wired after approval.
+              </p>
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setTgLinkModalOpen(false)}
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmSendTgLink}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Send in Mentor Chat
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

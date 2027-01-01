@@ -816,4 +816,18 @@ export const v2Api = {
         method: "POST",
       }
     ),
+  sendAdminTelegramLinkAsMentor: (studentId: string) =>
+    request<{ ok: boolean; telegramUrl: string; expiresAt: string; message: any }>(
+      `/api/v2/admin/telegram/students/${encodeURIComponent(studentId)}/send-link`,
+      {
+        method: "POST",
+      }
+    ),
+  sendMentorTelegramLink: (batchId: string, studentId: string) =>
+    request<{ ok: boolean; telegramUrl: string; expiresAt: string; message: any }>(
+      `/api/v2/batches/${encodeURIComponent(batchId)}/inbox/students/${encodeURIComponent(studentId)}/send-telegram-link`,
+      {
+        method: "POST",
+      }
+    ),
 };

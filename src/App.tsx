@@ -142,9 +142,13 @@ const RoleRoute: React.FC<{
   children: React.ReactElement;
   checkBatchOwnership?: boolean;
 }> = ({ allowed, children, checkBatchOwnership = false }) => {
-  const { persona, masqueradeStudentId, authUser, batches, isMockMode } = useLmsStore();
+  const { persona, masqueradeStudentId, masqueradeMentorId, authUser, batches, isMockMode } = useLmsStore();
   const location = useLocation();
-  const effectiveRole: PersonaRole = masqueradeStudentId ? "student" : persona;
+  const effectiveRole: PersonaRole = masqueradeStudentId
+    ? "student"
+    : masqueradeMentorId
+    ? "mentor"
+    : persona;
   if (!allowed.includes(effectiveRole)) {
     return <Navigate to={homePathForPersona(effectiveRole)} replace />;
   }
@@ -212,8 +216,15 @@ const NotFoundScreen: React.FC<{ homePath: string }> = ({ homePath }) => (
 );
 
 const AppRoutes: React.FC = () => {
-  const { isMockMode, authUser, authLoading, persona, masqueradeStudentId, handleLoginSuccess } =
-    useLmsStore();
+  const {
+    isMockMode,
+    authUser,
+    authLoading,
+    persona,
+    masqueradeStudentId,
+    masqueradeMentorId,
+    handleLoginSuccess,
+  } = useLmsStore();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -289,7 +300,11 @@ const AppRoutes: React.FC = () => {
     );
   }
 
-  const effectiveRole: PersonaRole = masqueradeStudentId ? "student" : persona;
+  const effectiveRole: PersonaRole = masqueradeStudentId
+    ? "student"
+    : masqueradeMentorId
+    ? "mentor"
+    : persona;
   const roleHome = homePathForPersona(effectiveRole);
 
   return (
