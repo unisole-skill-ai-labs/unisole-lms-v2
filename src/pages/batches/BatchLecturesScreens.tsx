@@ -163,11 +163,39 @@ export const ScheduleNewLectureScreen: React.FC = () => {
   const [time, setTime] = useState("6:00 PM");
   const [durationMins, setDurationMins] = useState(75);
   const [classLink, setClassLink] = useState("");
+  const [preGeneratedMeet, setPreGeneratedMeet] = useState<any>(null);
+  const [generatingMeet, setGeneratingMeet] = useState(false);
+  const [editingClassLink, setEditingClassLink] = useState(false);
   const [description, setDescription] = useState("");
   const [notifyStudents, setNotifyStudents] = useState(true);
   const [customMessage, setCustomMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    if (!batch?.id || USE_MOCK_DATA) return;
+    let cancelled = false;
+    setGeneratingMeet(true);
+    v2Api
+      .generateLectureMeet(batch.id)
+      .then((res) => {
+        if (cancelled) return;
+        const meta = res.meetMeta || null;
+        setPreGeneratedMeet(meta);
+        if (meta?.meetingUri) {
+          setClassLink((prev) => prev || meta.meetingUri);
+        }
+      })
+      .catch(() => {
+        // Fallback: backend will auto-create Meet link on submit
+      })
+      .finally(() => {
+        if (!cancelled) setGeneratingMeet(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [batch?.id]);
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
@@ -197,13 +225,19 @@ export const ScheduleNewLectureScreen: React.FC = () => {
           setSubmitting(true);
           setErrorMsg("");
           try {
+            const trimmedLink = classLink.trim();
+            const usingPreGenerated = Boolean(
+              preGeneratedMeet?.meetingUri && (!trimmedLink || trimmedLink === preGeneratedMeet.meetingUri)
+            );
             const created = await scheduleLecture(batch.id, {
               title,
               date,
               time,
               durationMins,
-              classLink: classLink.trim() || undefined,
+              classLink: trimmedLink || undefined,
               description: description.trim() || undefined,
+              autoCreateMeet: !trimmedLink,
+              meetMeta: usingPreGenerated ? preGeneratedMeet : undefined,
             });
             if (notifyStudents && notificationBody.trim()) {
               try {
@@ -276,21 +310,63 @@ export const ScheduleNewLectureScreen: React.FC = () => {
             />
           </div>
         </div>
-        <div>
-          <label htmlFor="lec-class-link" className="block text-xs font-semibold text-slate-700">
-            Class / Meeting Link (optional)
-          </label>
-          <input
-            id="lec-class-link"
-            type="url"
-            value={classLink}
-            onChange={(e) => setClassLink(e.target.value)}
-            placeholder="https://meet.google.com/... or https://zoom.us/j/..."
-            className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
-          />
-          <p className="mt-1 text-[11px] text-slate-500">
-            Shared with students to join the live session. Recording video link and transcript can be added after class.
-          </p>
+        <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-slate-900">
+                Google Meet Link (Auto-Generated · OPEN + Auto-Record + Auto-Transcribe)
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Automatically linked for mentors and students. Click Edit only if you need a custom link.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditingClassLink((v) => !v)}
+              className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Pencil className="h-3 w-3" />
+              {editingClassLink ? "Done" : "Edit"}
+            </button>
+          </div>
+          {editingClassLink ? (
+            <input
+              id="lec-class-link"
+              type="url"
+              value={classLink}
+              onChange={(e) => setClassLink(e.target.value)}
+              placeholder="https://meet.google.com/... or custom link"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          ) : (
+            <div className="rounded-lg border border-emerald-200 bg-white px-3 py-2.5 text-xs">
+              {generatingMeet && !classLink ? (
+                <div className="flex items-center gap-2.5 text-slate-600">
+                  <span
+                    className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-slate-200 border-t-indigo-600 animate-spin"
+                    aria-hidden="true"
+                  />
+                  <span>Generating live Google Meet link...</span>
+                </div>
+              ) : classLink ? (
+                <div className="flex items-center justify-between gap-2">
+                  <a
+                    href={classLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="truncate font-mono text-indigo-600 hover:underline"
+                  >
+                    {classLink}
+                  </a>
+                  <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
+                    Ready
+                  </span>
+                </div>
+              ) : (
+                <span className="text-slate-500">Will be generated automatically on Schedule.</span>
+              )}
+            </div>
+          )}
         </div>
         <div>
           <label htmlFor="lec-desc" className="block text-xs font-semibold text-slate-700">
@@ -375,6 +451,13 @@ export const LectureDetailsScreen: React.FC = () => {
   const [linkInput, setLinkInput] = useState("");
   const [savingLink, setSavingLink] = useState(false);
   const [linkError, setLinkError] = useState("");
+  const [meetSyncError, setMeetSyncError] = useState("");
+  const [botStatusMsg, setBotStatusMsg] = useState("");
+  const [meetMetaState, setMeetMetaState] = useState<any>(lecture?.meetMeta || null);
+
+  useEffect(() => {
+    setMeetMetaState(lecture?.meetMeta || null);
+  }, [lecture?.id, lecture?.meetMeta]);
 
   useEffect(() => {
     if (!lecture) return;
@@ -424,6 +507,29 @@ export const LectureDetailsScreen: React.FC = () => {
     }
   };
 
+  const handleTriggerBot = async (autoTriggered = false) => {
+    if (USE_MOCK_DATA) {
+      if (!autoTriggered) {
+        setMeetSyncError("Host bot is available in Local, Staging, and Production modes.");
+      }
+      return;
+    }
+    setMeetSyncError("");
+    if (!autoTriggered) setBotStatusMsg("");
+    try {
+      const res = await v2Api.triggerLectureBot(batch.id, lecture.id, { staySec: 15, headless: true });
+      setBotStatusMsg(res.message || "Host bot auto-joining (Join → Record → Leave).");
+    } catch (err: any) {
+      if (!autoTriggered) {
+        setMeetSyncError(err?.message || "Failed to launch host bot.");
+      }
+    }
+  };
+
+  const isGoogleMeetLecture = Boolean(
+    meetMetaState?.spaceName || (lecture.classLink && /meet\.google\.com/i.test(lecture.classLink))
+  );
+
   return (
     <div className="space-y-6">
       <BackLink to={`/batches/${batch.id}/lectures`} label={`Back to ${batch.name} Lectures`} />
@@ -437,6 +543,11 @@ export const LectureDetailsScreen: React.FC = () => {
                 href={lecture.classLink}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() => {
+                  if (isGoogleMeetLecture) {
+                    void handleTriggerBot(true);
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -461,6 +572,109 @@ export const LectureDetailsScreen: React.FC = () => {
           </div>
         }
       />
+
+      {isGoogleMeetLecture && (
+        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Google Meet Session &amp; Artifacts</h3>
+              <p className="text-[11px] text-slate-500">
+                Host: <code>{meetMetaState?.hostEmail || "ajay.mokta@unisole.org"}</code>
+                {meetMetaState?.spaceName ? (
+                  <>
+                    {" "}· Space: <code>{meetMetaState.spaceName}</code>
+                  </>
+                ) : null}
+                {meetMetaState?.lastSyncedAt ? (
+                  <> · Last synced: {new Date(meetMetaState.lastSyncedAt).toLocaleString()}</>
+                ) : null}
+              </p>
+            </div>
+            {lecture.classLink && (
+              <code className="rounded bg-slate-100 px-2 py-1 text-[11px] text-slate-700">
+                {lecture.classLink}
+              </code>
+            )}
+          </div>
+          {botStatusMsg && (
+            <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{botStatusMsg}</p>
+          )}
+          {meetSyncError && (
+            <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{meetSyncError}</p>
+          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 text-xs">
+            <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+              <div className="text-slate-500">Recording</div>
+              <div className="mt-1 font-semibold text-slate-900">
+                {meetMetaState?.recordingState || "Not synced yet"}
+              </div>
+              {meetMetaState?.recordingUrl && (
+                <a
+                  href={meetMetaState.recordingUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                >
+                  <ExternalLink className="h-3 w-3" /> Open Recording
+                </a>
+              )}
+            </div>
+            <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+              <div className="text-slate-500">Transcript (Google Docs)</div>
+              <div className="mt-1 font-semibold text-slate-900">
+                {meetMetaState?.transcriptState || "Not synced yet"}
+              </div>
+              {meetMetaState?.transcriptUrl && (
+                <a
+                  href={meetMetaState.transcriptUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                >
+                  <ExternalLink className="h-3 w-3" /> Open Transcript
+                </a>
+              )}
+            </div>
+            <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+              <div className="text-slate-500">Participants Tracked</div>
+              <div className="mt-1 font-semibold text-slate-900">
+                {Array.isArray(meetMetaState?.participants) ? meetMetaState.participants.length : "—"}
+              </div>
+              {meetMetaState?.conferenceCount !== undefined && (
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {meetMetaState.conferenceCount} session(s)
+                </div>
+              )}
+            </div>
+          </div>
+          {Array.isArray(meetMetaState?.participants) && meetMetaState.participants.length > 0 && (
+            <div className="overflow-x-auto rounded-lg border border-slate-100">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-3 py-1.5 font-medium">Participant</th>
+                    <th className="px-3 py-1.5 font-medium">Joined</th>
+                    <th className="px-3 py-1.5 font-medium">Left</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {meetMetaState.participants.map((p: any, idx: number) => (
+                    <tr key={`${p.displayName}-${idx}`}>
+                      <td className="px-3 py-1.5 font-medium text-slate-800">{p.displayName}</td>
+                      <td className="px-3 py-1.5 text-slate-600">
+                        {p.earliestStartTime ? new Date(p.earliestStartTime).toLocaleTimeString() : "—"}
+                      </td>
+                      <td className="px-3 py-1.5 text-slate-600">
+                        {p.latestEndTime ? new Date(p.latestEndTime).toLocaleTimeString() : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {lecture.description && (
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

@@ -86,6 +86,29 @@ export interface Lecture {
   transcriptSummary?: string;
   transcriptFull?: string;
   attendanceCount: number | null;
+  meetMeta?: {
+    type?: string;
+    spaceName?: string;
+    meetingUri?: string;
+    meetingCode?: string | null;
+    hostEmail?: string;
+    accessType?: "OPEN" | "TRUSTED" | "RESTRICTED";
+    autoRecord?: boolean;
+    autoTranscribe?: boolean;
+    conferenceRecordId?: string | null;
+    conferenceCount?: number;
+    recordingState?: string | null;
+    recordingUrl?: string | null;
+    transcriptState?: string | null;
+    transcriptUrl?: string | null;
+    participants?: Array<{
+      displayName: string;
+      user?: string | null;
+      earliestStartTime?: string | null;
+      latestEndTime?: string | null;
+    }>;
+    lastSyncedAt?: string | null;
+  } | null;
 }
 
 export interface AttendanceRecord {

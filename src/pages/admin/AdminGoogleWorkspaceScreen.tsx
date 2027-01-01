@@ -81,11 +81,20 @@ function getAuthHeaders(): Record<string, string> {
   return headers;
 }
 
+interface BotStatus {
+  status: "LIVE" | "EXPIRED" | "NO_PROFILE" | "NOT_CHECKED" | "ERROR";
+  ok: boolean;
+  checkedAt: string | null;
+  message: string;
+  profileExists: boolean;
+  profileDir: string;
+}
+
 function statusBadgeClass(status: string): string {
-  if (status === "OK" || status === "WORKING") {
+  if (status === "OK" || status === "WORKING" || status === "LIVE") {
     return "bg-emerald-50 text-emerald-700 border-emerald-200";
   }
-  if (status === "FAIL" || status === "ERROR" || status === "MISSING_SCOPE") {
+  if (status === "FAIL" || status === "ERROR" || status === "MISSING_SCOPE" || status === "EXPIRED") {
     return "bg-rose-50 text-rose-700 border-rose-200";
   }
   return "bg-amber-50 text-amber-700 border-amber-200";
@@ -114,6 +123,43 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
   const [testOutput, setTestOutput] = useState<string>(
     "Click a test button below to inspect the live response from unisole-engine..."
   );
+  const [botStatus, setBotStatus] = useState<BotStatus | null>(null);
+  const [checkingBot, setCheckingBot] = useState(false);
+
+  const loadBotStatus = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/google-workspace/bot-status`, {
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (res.ok && data?.bot) setBotStatus(data.bot as BotStatus);
+    } catch {
+      // ignore initial bot status errors
+    }
+  }, []);
+
+  const handleCheckBotLogin = async () => {
+    setCheckingBot(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/google-workspace/bot-check`, {
+        method: "POST",
+        headers: getAuthHeaders(),
+      });
+      const data = await res.json();
+      if (res.ok && data?.bot) setBotStatus(data.bot as BotStatus);
+    } catch (err: any) {
+      setBotStatus({
+        status: "ERROR",
+        ok: false,
+        checkedAt: new Date().toISOString(),
+        message: err?.message || "Failed to check bot status.",
+        profileExists: false,
+        profileDir: "",
+      });
+    } finally {
+      setCheckingBot(false);
+    }
+  };
 
   const loadDiagnostics = useCallback(async () => {
     setLoading(true);
@@ -136,7 +182,8 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
 
   useEffect(() => {
     void loadDiagnostics();
-  }, [loadDiagnostics]);
+    void loadBotStatus();
+  }, [loadDiagnostics, loadBotStatus]);
 
   const handleListUsers = async () => {
     setTestRunning(true);
@@ -213,6 +260,30 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
           to your new <strong>Google Workspace Business Standard</strong> account via Service Account + Domain-Wide
           Delegation.
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-semibold text-slate-900">Host-Trigger Bot Login Status</h2>
+            <Badge value={botStatus?.status || "NOT_CHECKED"} />
+          </div>
+          <p className="text-xs text-slate-600">
+            {botStatus?.message || "Click 'Check Bot Login' to verify the Google Meet host session is live."}
+          </p>
+          <p className="text-[11px] text-slate-400">
+            Profile: <code>{botStatus?.profileDir || "C:/secrets/gws-bot-profile"}</code>
+            {botStatus?.checkedAt ? <> · Last checked: {new Date(botStatus.checkedAt).toLocaleString()}</> : null}
+          </p>
+        </div>
+        <button
+          onClick={() => void handleCheckBotLogin()}
+          disabled={checkingBot}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${checkingBot ? "animate-spin" : ""}`} />
+          {checkingBot ? "Checking..." : "Check Bot Login"}
+        </button>
       </div>
 
       {error && (

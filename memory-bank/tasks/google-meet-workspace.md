@@ -1,0 +1,21 @@
+# Task: Google Workspace & Meet Integration (LMS V2)
+
+## Summary
+- Isolated Google Workspace Business Standard integration (`unisole.org`) from legacy LMS OAuth2.
+- Added `/admin/google-workspace` diagnostics + **Host-Trigger Bot Login Status** check card (`LIVE` / `EXPIRED` / `NO_PROFILE`).
+- Updated **Schedule New Lecture** to pre-generate an `OPEN` Google Meet link on form load (with `Edit` override; host account selector hidden).
+- Wired `Join Live Class` to silently auto-trigger the Playwright Host-Trigger Bot in the background (3-minute cooldown per lecture); removed manual `Trigger Host Bot` and `Sync Google Meet` buttons from the lecture header.
+- Fixed `prefers-reduced-motion` rule in `src/index.css` so `.animate-spin` loaders animate smoothly.
+
+## Backend Endpoints Used (`unisole-engine`)
+- `GET /api/google-workspace/diagnostics`
+- `GET /api/google-workspace/users`
+- `GET /api/google-workspace/bot-status`
+- `POST /api/google-workspace/bot-check`
+- `POST /api/v2/batches/:batchId/lectures/generate-meet`
+- `POST /api/v2/batches/:batchId/lectures/:lectureId/sync-meet`
+- `POST /api/v2/batches/:batchId/lectures/:lectureId/trigger-bot`
+
+## Proven Operational Note
+- Native Google Meet auto-recording and auto-transcription require an internal `unisole.org` host account to join briefly; once triggered, recording continues even after the host leaves while other participants remain.
+- Local bot profile (`C:/secrets/gws-bot-profile`) is never committed to Git.
