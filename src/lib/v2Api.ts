@@ -736,4 +736,67 @@ export const v2Api = {
     request<{ stats: Record<string, { total: number; linked: number }>; botUsername: string }>(
       "/api/telegram-bot/batches/stats"
     ),
+
+  // Admin Central Messaging System (/api/v2/admin/telegram)
+  getAdminTelegramThreads: (params?: {
+    q?: string;
+    batchId?: string;
+    linkStatus?: "all" | "linked" | "unlinked";
+    tab?: "all" | "unread" | "failed";
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.q) sp.set("q", params.q);
+    if (params?.batchId && params.batchId !== "all") sp.set("batchId", params.batchId);
+    if (params?.linkStatus && params.linkStatus !== "all") sp.set("linkStatus", params.linkStatus);
+    if (params?.tab && params.tab !== "all") sp.set("tab", params.tab);
+    const qs = sp.toString();
+    return request<{
+      schemaVersion: string;
+      botUsername: string;
+      lastSyncedAt: string;
+      stats: { total: number; linked: number; unlinked: number; failed: number };
+      threads: any[];
+    }>(`/api/v2/admin/telegram/threads${qs ? `?${qs}` : ""}`);
+  },
+  manualVerifyStudentTelegram: (
+    studentId: string,
+    body: {
+      telegramUserId: string;
+      telegramPhone?: string | null;
+      telegramHandle?: string | null;
+      reason?: string;
+      notes?: string | null;
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      studentId: string;
+      telegramVerified: boolean;
+      telegramUserId: string;
+      telegramChatId: string;
+      telegramHandle: string | null;
+      verification: any;
+      message: any;
+    }>(`/api/v2/admin/telegram/students/${encodeURIComponent(studentId)}/verify`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  sendAdminTelegramMessage: (
+    studentId: string,
+    body: { text: string; batchId?: string }
+  ) =>
+    request<{ message: any }>(
+      `/api/v2/admin/telegram/students/${encodeURIComponent(studentId)}/messages`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      }
+    ),
+  retryAdminTelegramMessage: (messageId: string) =>
+    request<{ ok: boolean; message: any }>(
+      `/api/v2/admin/telegram/messages/${encodeURIComponent(messageId)}/retry`,
+      {
+        method: "POST",
+      }
+    ),
 };
