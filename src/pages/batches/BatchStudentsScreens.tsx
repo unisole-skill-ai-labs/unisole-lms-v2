@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Eye, Plus, Search, Trash2, User } from "lucide-react";
+import { ChevronRight, Eye, FlaskConical, Plus, Search, Trash2, User, X } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatCard, StatusBadge } from "@/components/ui/Primitives";
 import { PhoneInput } from "@/components/ui/PhoneInput";
@@ -10,8 +10,54 @@ export const BatchStudentsListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
   const { batches, students, persona, syncBatchRoster } = useLmsStore();
   const [query, setQuery] = useState("");
+  const [testModalOpen, setTestModalOpen] = useState(false);
+  const [testName, setTestName] = useState("Test Learner");
+  const [testPhone, setTestPhone] = useState("");
+  const [testEmail, setTestEmail] = useState("");
+  const [testSubmitting, setTestSubmitting] = useState(false);
+  const [testError, setTestError] = useState<string | null>(null);
+  const [testSuccess, setTestSuccess] = useState<string | null>(null);
   const batch = batches.find((b) => b.id === batchId);
   const isAdmin = persona === "admin";
+
+  const handleAddTestLearner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!batchId || testSubmitting) return;
+    const digits = testPhone.replace(/\D/g, "");
+    const tail = digits.length > 10 ? digits.slice(-10) : digits;
+    if (!/^\d{10}$/.test(tail)) {
+      setTestError("Enter a valid 10-digit mobile number for testing.");
+      return;
+    }
+    setTestSubmitting(true);
+    setTestError(null);
+    setTestSuccess(null);
+    try {
+      if (USE_MOCK_DATA) {
+        setTestSuccess(
+          `Mock preview: Test Learner "${testName.trim() || "Test Learner"}" (+91 ${tail}) ready for this batch.`
+        );
+      } else {
+        const res = await v2Api.addTestLearnerToBatch(batchId, {
+          name: testName.trim() || "Test Learner",
+          phone: tail,
+          email: testEmail.trim() || null,
+        });
+        await syncBatchRoster(batchId);
+        setTestSuccess(
+          res.isReused
+            ? `Existing Test Learner (${res.student.name}) added to this batch! ${res.loginHint}`
+            : `Test Learner created & added to this batch! ${res.loginHint}`
+        );
+      }
+      setTestPhone("");
+      setTestEmail("");
+    } catch (err: any) {
+      setTestError(err?.message || "Failed to add test learner.");
+    } finally {
+      setTestSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     if (!USE_MOCK_DATA && batchId) {
@@ -43,6 +89,18 @@ export const BatchStudentsListScreen: React.FC = () => {
         actions={
           isAdmin ? (
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTestError(null);
+                  setTestSuccess(null);
+                  setTestModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                + Test Learner
+              </button>
               <Link
                 to={`/batches/${batch.id}/students/remove`}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
@@ -101,6 +159,12 @@ export const BatchStudentsListScreen: React.FC = () => {
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate text-sm font-semibold text-slate-900">{stu.name}</p>
+                    {stu.isTestLearner && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
+                        <FlaskConical className="h-2.5 w-2.5" />
+                        TEST
+                      </span>
+                    )}
                     <span className="rounded-full bg-slate-100 border border-slate-200 px-2 py-0.5 font-mono text-[10px] font-medium text-slate-700">
                       {stu.rollNumber}
                     </span>
@@ -130,6 +194,104 @@ export const BatchStudentsListScreen: React.FC = () => {
           ))
         )}
       </div>
+
+      {/* Admin-only Add Test Learner Modal */}
+      {isAdmin && testModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-test-learner-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+              <div>
+                <h2 id="add-test-learner-title" className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <FlaskConical className="h-4 w-4 text-amber-600" />
+                  Add Test Learner
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Admin-only · Tagged clearly as <strong>TEST</strong> for OTP &amp; Telegram testing in {batch.name}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTestModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddTestLearner} className="space-y-3.5 p-5">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Name
+                </label>
+                <input
+                  type="text"
+                  value={testName}
+                  onChange={(e) => setTestName(e.target.value)}
+                  placeholder="Test Learner"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Testing Phone Number <span className="text-rose-500">*</span>
+                </label>
+                <PhoneInput id="test-learner-phone" value={testPhone} onChange={setTestPhone} />
+                <p className="mt-1 text-[10px] text-slate-500">
+                  If this number already belongs to a Test Learner, it will be reused safely across batches. Real student numbers are blocked.
+                </p>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Email (optional)
+                </label>
+                <input
+                  type="email"
+                  value={testEmail}
+                  onChange={(e) => setTestEmail(e.target.value)}
+                  placeholder="test@unisole.org"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                />
+              </div>
+
+              {testError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {testError}
+                </div>
+              )}
+              {testSuccess && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                  {testSuccess}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setTestModalOpen(false)}
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={testSubmitting}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  {testSubmitting ? "Adding..." : "Add Test Learner"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

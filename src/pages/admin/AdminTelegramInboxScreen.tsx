@@ -923,9 +923,16 @@ export const AdminTelegramInboxScreen: React.FC = () => {
                       {/* Preview */}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-sm font-semibold text-slate-900">
-                            {thread.studentName}
-                          </p>
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {thread.studentName}
+                            </p>
+                            {thread.isTestLearner && (
+                              <span className="shrink-0 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-800">
+                                TEST
+                              </span>
+                            )}
+                          </div>
                           <span className="shrink-0 text-[10px] font-medium text-slate-400">
                             {formatShortDate(thread.lastMessageAt)}
                           </span>
@@ -1029,6 +1036,11 @@ export const AdminTelegramInboxScreen: React.FC = () => {
                         <h2 className="truncate text-sm font-bold text-slate-900">
                           {activeThread.studentName}
                         </h2>
+                        {activeThread.isTestLearner && (
+                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                            TEST
+                          </span>
+                        )}
                         {activeThread.telegramVerified ? (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
                             <ShieldCheck className="h-3 w-3" />

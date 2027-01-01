@@ -830,4 +830,26 @@ export const v2Api = {
         method: "POST",
       }
     ),
+  addTestLearnerToBatch: (
+    batchId: string,
+    body: { name?: string; phone: string; email?: string | null }
+  ) =>
+    request<{
+      ok: boolean;
+      isReused: boolean;
+      student: {
+        id: string;
+        name: string;
+        phone: string;
+        email: string;
+        rollNumber: string;
+        collegeName: string;
+        batchId: string;
+        isTestLearner: boolean;
+      };
+      loginHint: string;
+    }>(`/api/v2/batches/${encodeURIComponent(batchId)}/test-learner`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
 };
