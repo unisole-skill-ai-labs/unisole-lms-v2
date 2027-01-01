@@ -643,7 +643,11 @@ export const AdminTeamTasksScreen: React.FC = () => {
   const { isMockMode, authUser } = useLmsStore();
   const useLiveApi = !isMockMode && Boolean(authUser);
 
-  const [state, setState] = useState<TeamTasksState>(() => localTeamTasksRepo.load());
+  const [state, setState] = useState<TeamTasksState>(() =>
+    useLiveApi
+      ? { schemaVersion: 1, members: [], tasks: [], lastCreatorId: "" }
+      : localTeamTasksRepo.load()
+  );
   const [syncLoading, setSyncLoading] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>("people");
@@ -1246,8 +1250,14 @@ export const AdminTeamTasksScreen: React.FC = () => {
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-slate-900 leading-tight">Team Tasks</h1>
           <p className="text-[11px] text-slate-500">
-            {useLiveApi ? (syncLoading ? "Syncing..." : "Synced") : "Local preview"} ·{" "}
-            {activeTasks.length} active · {unassignedTasks.length} unassigned ·{" "}
+            {useLiveApi
+              ? syncLoading
+                ? "Syncing..."
+                : syncError
+                ? "Sync failed"
+                : "Synced"
+              : "Local preview"}{" "}
+            · {activeTasks.length} active · {unassignedTasks.length} unassigned ·{" "}
             <span className={freeMembersCount > 0 ? "font-semibold text-amber-700" : ""}>
               {freeMembersCount} free
             </span>
@@ -1276,20 +1286,22 @@ export const AdminTeamTasksScreen: React.FC = () => {
             <MessageCircle className="h-3.5 w-3.5" />
             Copy for WhatsApp
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              const reset = localTeamTasksRepo.reset();
-              setState(reset);
-              setSelectedPersonId(null);
-              setEditingTaskId(null);
-              setNewCreatorId(reset.lastCreatorId);
-            }}
-            className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-700"
-            title="Reset demo data"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
+          {!useLiveApi && (
+            <button
+              type="button"
+              onClick={() => {
+                const reset = localTeamTasksRepo.reset();
+                setState(reset);
+                setSelectedPersonId(null);
+                setEditingTaskId(null);
+                setNewCreatorId(reset.lastCreatorId);
+              }}
+              className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-1.5 text-slate-500 hover:bg-slate-50 hover:text-slate-700"
+              title="Reset demo data"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
