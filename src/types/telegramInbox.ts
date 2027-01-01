@@ -8,7 +8,7 @@
 
 export type TelegramSenderRole = "STUDENT" | "ADMIN" | "MENTOR" | "BOT";
 
-export type TelegramMessageChannel = "ADMIN" | "TELEGRAM";
+export type TelegramMessageChannel = "ADMIN" | "TELEGRAM" | "MENTOR";
 
 export type TelegramDeliveryStatus = "sent" | "delivered" | "read" | "failed";
 
