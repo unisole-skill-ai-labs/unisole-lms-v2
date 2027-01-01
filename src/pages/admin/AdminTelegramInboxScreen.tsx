@@ -257,6 +257,9 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     setSelectedThreadId(thread.id);
     setMobileShowChat(true);
     if (thread.unreadCount > 0) {
+      if (!isMockMode) {
+        void v2Api.markAdminTelegramThreadRead(thread.studentId).catch(() => {});
+      }
       setThreads((prev) =>
         prev.map((t) =>
           t.id === thread.id
