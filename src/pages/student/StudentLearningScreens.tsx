@@ -6,6 +6,7 @@ import { VideoPlayer } from "@/components/lms/VideoPlayer";
 import { ResourcePreviewer } from "@/components/lms/ResourcePreviewer";
 import { useLmsStore } from "@/data/mockDb";
 import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
+import { trackEvent } from "@/lib/analytics";
 
 export const StudentLecturesListScreen: React.FC = () => {
   const { students, activeStudentId, lectures } = useLmsStore();
@@ -83,6 +84,18 @@ export const StudentLectureDetailsScreen: React.FC = () => {
   const { lectureId } = useParams<{ lectureId: string }>();
   const { lectures } = useLmsStore();
   const lecture = lectures.find((l) => l.id === lectureId);
+
+  React.useEffect(() => {
+    if (!lecture) return;
+    trackEvent("lecture_opened", {
+      category: "learning",
+      entityType: "lecture",
+      entityId: lecture.id,
+      batchId: lecture.batchId || null,
+      metadata: { title: lecture.title, hasVideo: Boolean(lecture.videoUrl) },
+    });
+  }, [lecture?.id]);
+
   if (!lecture) return <BackLink to="/student/lectures" label="Back to Lectures" />;
 
   return (
@@ -98,6 +111,15 @@ export const StudentLectureDetailsScreen: React.FC = () => {
                 href={lecture.classLink}
                 target="_blank"
                 rel="noreferrer"
+                data-track="lecture_join_class"
+                onClick={() =>
+                  trackEvent("lecture_join_clicked", {
+                    category: "learning",
+                    entityType: "lecture",
+                    entityId: lecture.id,
+                    batchId: lecture.batchId || null,
+                  })
+                }
                 className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -314,6 +336,17 @@ export const MaterialViewerDownloadScreen: React.FC = () => {
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [downloaded, setDownloaded] = useState(false);
 
+  React.useEffect(() => {
+    if (!mat) return;
+    trackEvent("material_opened", {
+      category: "learning",
+      entityType: "material",
+      entityId: mat.id,
+      batchId: mat.batchId || null,
+      metadata: { title: mat.title, type: mat.type },
+    });
+  }, [mat?.id]);
+
   if (!mat) return <BackLink to="/student/materials" label="Back to Study Material" />;
 
   const resources = mat.resources || [];
@@ -329,7 +362,16 @@ export const MaterialViewerDownloadScreen: React.FC = () => {
           !activeResource?.url ? (
             <button
               type="button"
-              onClick={() => setDownloaded(true)}
+              onClick={() => {
+                setDownloaded(true);
+                trackEvent("material_downloaded", {
+                  category: "learning",
+                  entityType: "material",
+                  entityId: mat.id,
+                  batchId: mat.batchId || null,
+                  metadata: { title: mat.title },
+                });
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
             >
               <Download className="h-3.5 w-3.5" />

@@ -5,6 +5,7 @@ import { BackLink, PageHeader, StatCard, StatusBadge } from "@/components/ui/Pri
 import { VideoPlayer } from "@/components/lms/VideoPlayer";
 import { useLmsStore } from "@/data/mockDb";
 import { USE_MOCK_DATA, v2Api } from "@/lib/v2Api";
+import { trackEvent } from "@/lib/analytics";
 
 function formatSegmentTime(seconds: number | undefined): string {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -374,6 +375,17 @@ export const LectureDetailsScreen: React.FC = () => {
   const [linkInput, setLinkInput] = useState("");
   const [savingLink, setSavingLink] = useState(false);
   const [linkError, setLinkError] = useState("");
+
+  useEffect(() => {
+    if (!lecture) return;
+    trackEvent("lecture_opened", {
+      category: "learning",
+      entityType: "lecture",
+      entityId: lecture.id,
+      batchId: batchId || lecture.batchId || null,
+      metadata: { title: lecture.title },
+    });
+  }, [lecture?.id, batchId]);
 
   if (!batch || !lecture) {
     return <BackLink to={`/batches/${batchId || ""}/lectures`} label="Back to Batch Lectures" />;
