@@ -349,6 +349,7 @@ export const AppShell: React.FC = () => {
     { to: "/", label: "Admin Dashboard", shortLabel: "Home", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: "/mentors", label: "Mentor Management", shortLabel: "Mentors", icon: <UserCheck className="h-4 w-4" /> },
     { to: "/batches", label: "Batches", shortLabel: "Batches", icon: <Layers className="h-4 w-4" /> },
+    { to: "/admin/telegram", label: "Central Messaging System", shortLabel: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
   ];
 
   const mentorBatches =
