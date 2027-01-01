@@ -9,7 +9,6 @@ import {
   MinusCircle,
   Pencil,
   PlusCircle,
-  Trash2,
   Users,
 } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -121,13 +120,6 @@ export const MentorDetailsScreen: React.FC = () => {
             >
               <Pencil className="h-3.5 w-3.5" />
               Edit Mentor
-            </Link>
-            <Link
-              to={`/mentors/${mentor.id}/remove`}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Remove Mentor
             </Link>
           </div>
         }
