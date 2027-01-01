@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import mockProdSeed from "@/data/mockProdSeed.json";
 import mockMentorContent from "@/data/mockMentorContent.json";
-import { resetAnalyticsSession, trackLogin } from "@/lib/analytics";
+import { resetAnalyticsSession, trackEvent, trackLogin } from "@/lib/analytics";
 import {
   ADMIN_BACKUP_TOKEN_KEY,
   API_BASE,
@@ -1359,6 +1359,13 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
       const created = mapApiLecture(res.lecture, batchId);
       setLectures((prev) => [created, ...prev]);
+      trackEvent("lecture_scheduled", {
+        category: "learning",
+        entityType: "lecture",
+        entityId: created.id,
+        batchId,
+        metadata: { title: created.title, durationMins: input.durationMins },
+      });
       return created;
     }
     const created: Lecture = {
@@ -1460,6 +1467,13 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
       const created = mapApiAssignment(res.assignment, batchId);
       setAssignments((prev) => [created, ...prev]);
+      trackEvent("assignment_created", {
+        category: "learning",
+        entityType: "assignment",
+        entityId: created.id,
+        batchId,
+        metadata: { title: created.title, maxMarks: created.maxMarks },
+      });
       return created;
     }
     const created: Assignment = {
@@ -1508,6 +1522,13 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   ) => {
     const sub = submissions.find((s) => s.id === submissionId);
     const asg = sub ? assignments.find((a) => a.id === sub.assignmentId) : undefined;
+    trackEvent("assignment_reviewed", {
+      category: "learning",
+      entityType: "assignment",
+      entityId: asg?.id || submissionId,
+      batchId: asg?.batchId || null,
+      metadata: { status, hasMarks: marks !== undefined },
+    });
     setSubmissions((prev) =>
       prev.map((s) =>
         s.id === submissionId
@@ -1546,6 +1567,13 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     revisionNote?: string
   ) => {
     const entry = logs.find((l) => l.id === logId);
+    trackEvent("logbook_entry_reviewed", {
+      category: "learning",
+      entityType: "logbook",
+      entityId: logId,
+      batchId: entry?.batchId || null,
+      metadata: { status },
+    });
     setLogs((prev) =>
       prev.map((l) =>
         l.id === logId
@@ -1600,6 +1628,12 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       status: "sent",
     };
     setMessages((prev) => [...prev, created]);
+    trackEvent("message_sent", {
+      category: "communication",
+      entityType: "message",
+      batchId,
+      metadata: { senderRole, channel, hasAttachment: Boolean(attachmentLabel?.trim()) },
+    });
     if (!USE_MOCK_DATA) {
       const apiChannel: "MENTOR" | "ADMIN" = channel === "admin" ? "ADMIN" : "MENTOR";
       const req =
@@ -1659,6 +1693,12 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       deliveredCount: count,
     };
     setBroadcasts((prev) => [created, ...prev]);
+    trackEvent("broadcast_sent", {
+      category: "communication",
+      entityType: "broadcast",
+      batchId,
+      metadata: { channel: input.channel, deliveredCount: count },
+    });
     return created;
   };
 
@@ -1745,6 +1785,12 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       extras?.extraLinks && extras.extraLinks.length > 0 ? extras.extraLinks : undefined;
     const cleanAttachments =
       extras?.attachments && extras.attachments.length > 0 ? extras.attachments : undefined;
+    trackEvent("assignment_submitted", {
+      category: "learning",
+      entityType: "assignment",
+      entityId: assignmentId,
+      metadata: { isResubmit: Boolean(existing), attachmentCount: cleanAttachments?.length || 0 },
+    });
     if (existing) {
       setSubmissions((prev) =>
         prev.map((s) =>
