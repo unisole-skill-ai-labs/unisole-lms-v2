@@ -7,6 +7,7 @@ import {
   BookOpen,
   CheckCheck,
   ClipboardCheck,
+  Cloud,
   Eye,
   FileSpreadsheet,
   GraduationCap,
@@ -355,6 +356,7 @@ export const AppShell: React.FC = () => {
     { to: "/admin/telegram", label: "Central Messaging System", shortLabel: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
     { to: "/admin/forms", label: "Forms", shortLabel: "Forms", icon: <FileSpreadsheet className="h-4 w-4" /> },
     { to: "/admin/analytics", label: "Analytics", shortLabel: "Analytics", icon: <BarChart3 className="h-4 w-4" /> },
+    { to: "/admin/google-workspace", label: "Google Workspace", shortLabel: "Workspace", icon: <Cloud className="h-4 w-4" /> },
   ];
 
   const mentorBatches =
