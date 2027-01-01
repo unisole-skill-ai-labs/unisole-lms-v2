@@ -39,6 +39,7 @@ export const AppShell: React.FC = () => {
   const {
     persona,
     masqueradeStudentId,
+    masqueradeMentorId,
     exitMasquerade,
     students,
     mentors,
@@ -135,6 +136,9 @@ export const AppShell: React.FC = () => {
 
   const masqueradeStudent = masqueradeStudentId
     ? students.find((s) => s.id === masqueradeStudentId)
+    : null;
+  const masqueradeMentor = masqueradeMentorId
+    ? mentors.find((m) => m.id === masqueradeMentorId) || { id: masqueradeMentorId, name: authUser?.name || "Mentor" }
     : null;
   const currentStudent = students.find((s) => s.id === activeStudentId);
   const currentMentor =
@@ -558,13 +562,22 @@ export const AppShell: React.FC = () => {
 
       {/* Main Content Area */}
       <div className="flex flex-1 flex-col min-w-0">
-        {masqueradeStudent && (
+        {(masqueradeStudent || masqueradeMentor) && (
           <div className="no-print flex flex-wrap items-center justify-between gap-2 bg-amber-500 px-4 py-2 text-xs font-medium text-white shadow-sm">
             <div className="flex items-center gap-2 min-w-0">
               <Eye className="h-4 w-4 shrink-0" />
               <span className="truncate">
-                Masquerade Active: <strong>{masqueradeStudent.name}</strong> (
-                {masqueradeStudent.rollNumber}) — Sensitive actions disabled
+                {masqueradeStudent ? (
+                  <>
+                    Masquerade Active: <strong>{masqueradeStudent.name}</strong> (
+                    {masqueradeStudent.rollNumber}) — Sensitive actions disabled
+                  </>
+                ) : (
+                  <>
+                    Mentor Masquerade Active: <strong>{masqueradeMentor?.name}</strong> — Sensitive
+                    actions disabled
+                  </>
+                )}
               </span>
             </div>
             <button
