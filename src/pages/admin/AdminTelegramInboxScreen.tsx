@@ -128,6 +128,7 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     isMockMode ? INITIAL_DATASET.threads[0]?.id || "" : ""
   );
   const [mobileShowChat, setMobileShowChat] = useState(false);
+  const [activeWindow, setActiveWindow] = useState<"telegram" | "mentor">("telegram");
 
   const loadLiveThreads = useCallback(async () => {
     if (isMockMode) {
@@ -163,6 +164,8 @@ export const AdminTelegramInboxScreen: React.FC = () => {
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
   const [batchFilter, setBatchFilter] = useState<string>("all");
+  const [collegeFilter, setCollegeFilter] = useState<string>("all");
+  const [mentorFilter, setMentorFilter] = useState<string>("all");
   const [linkFilter, setLinkFilter] = useState<LinkFilter>("all");
   const [tabFilter, setTabFilter] = useState<ThreadFilterTab>("all");
 
@@ -192,6 +195,24 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [threads]);
 
+  const collegeOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of threads) {
+      const c = (t.collegeName || "").trim();
+      if (c) set.add(c);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [threads]);
+
+  const mentorOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of threads) {
+      const m = (t.mentorName || "").trim();
+      if (m) set.add(m);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [threads]);
+
   // Only Telegram Linked & Failed Deliveries KPIs
   const stats = useMemo(() => {
     const total = threads.length;
@@ -208,6 +229,8 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     return [...threads]
       .filter((t) => {
         if (batchFilter !== "all" && t.batchId !== batchFilter) return false;
+        if (collegeFilter !== "all" && (t.collegeName || "").trim() !== collegeFilter) return false;
+        if (mentorFilter !== "all" && (t.mentorName || "").trim() !== mentorFilter) return false;
         if (linkFilter === "linked" && !t.telegramVerified) return false;
         if (linkFilter === "unlinked" && t.telegramVerified) return false;
         if (tabFilter === "unread" && t.unreadCount === 0) return false;
@@ -238,7 +261,7 @@ export const AdminTelegramInboxScreen: React.FC = () => {
         );
       })
       .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
-  }, [threads, searchQuery, batchFilter, linkFilter, tabFilter]);
+  }, [threads, searchQuery, batchFilter, collegeFilter, mentorFilter, linkFilter, tabFilter]);
 
   const activeThread = useMemo(
     () => threads.find((t) => t.id === selectedThreadId) || filteredThreads[0] || null,
@@ -255,10 +278,31 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const selectThread = (thread: TelegramLearnerThread) => {
-    setSelectedThreadId(thread.id);
-    setMobileShowChat(true);
-    if (thread.unreadCount > 0) {
+  const telegramMessages = useMemo(
+    () =>
+      activeThread
+        ? activeThread.messages.filter(
+            (m) => String(m.channel || "").toUpperCase() !== "MENTOR"
+          )
+        : [],
+    [activeThread]
+  );
+
+  const mentorMessages = useMemo(
+    () =>
+      activeThread
+        ? activeThread.messages.filter(
+            (m) => String(m.channel || "").toUpperCase() === "MENTOR"
+          )
+        : [],
+    [activeThread]
+  );
+
+  const visibleMessages = activeWindow === "telegram" ? telegramMessages : mentorMessages;
+
+  const markTelegramRead = useCallback(
+    (thread: TelegramLearnerThread) => {
+      if (thread.unreadCount <= 0) return;
       if (!isMockMode) {
         void v2Api.markAdminTelegramThreadRead(thread.studentId).catch(() => {});
       }
@@ -268,15 +312,27 @@ export const AdminTelegramInboxScreen: React.FC = () => {
             ? {
                 ...t,
                 unreadCount: 0,
-              messages: t.messages.map((m) =>
-                m.senderRole === "STUDENT" && m.status !== "read"
-                  ? { ...m, status: "read", readAt: new Date().toISOString() }
-                  : m
-              ),
+                messages: t.messages.map((m) =>
+                  m.senderRole === "STUDENT" &&
+                  String(m.channel || "").toUpperCase() !== "MENTOR" &&
+                  m.status !== "read"
+                    ? { ...m, status: "read", readAt: new Date().toISOString() }
+                    : m
+                ),
               }
             : t
         )
       );
+    },
+    [isMockMode]
+  );
+
+  const selectThread = (thread: TelegramLearnerThread) => {
+    setSelectedThreadId(thread.id);
+    setMobileShowChat(true);
+    // NEVER mark Mentor DM messages as read from Admin! Only mark Telegram window read.
+    if (activeWindow === "telegram" && thread.unreadCount > 0) {
+      markTelegramRead(thread);
     }
   };
 
@@ -549,6 +605,8 @@ export const AdminTelegramInboxScreen: React.FC = () => {
   const resetFilters = () => {
     setSearchQuery("");
     setBatchFilter("all");
+    setCollegeFilter("all");
+    setMentorFilter("all");
     setLinkFilter("all");
     setTabFilter("all");
   };
@@ -556,6 +614,8 @@ export const AdminTelegramInboxScreen: React.FC = () => {
   const hasActiveFilters =
     searchQuery.trim() !== "" ||
     batchFilter !== "all" ||
+    collegeFilter !== "all" ||
+    mentorFilter !== "all" ||
     linkFilter !== "all" ||
     tabFilter !== "all";
 
@@ -625,7 +685,7 @@ export const AdminTelegramInboxScreen: React.FC = () => {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search name, phone, roll no, batch, @handle..."
+                  placeholder="Search name, phone, college, mentor, batch, @handle..."
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pl-9 pr-8 text-xs text-slate-800 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
                 />
                 {searchQuery && (
@@ -640,7 +700,7 @@ export const AdminTelegramInboxScreen: React.FC = () => {
                 )}
               </div>
 
-              {/* Batch + Telegram Status Dropdowns */}
+              {/* Batch, College, Mentor & Telegram Status Dropdowns */}
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={batchFilter}
@@ -665,6 +725,34 @@ export const AdminTelegramInboxScreen: React.FC = () => {
                   <option value="all">All TG Status</option>
                   <option value="linked">Linked Only</option>
                   <option value="unlinked">Not Linked</option>
+                </select>
+
+                <select
+                  value={collegeFilter}
+                  onChange={(e) => setCollegeFilter(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                  aria-label="Filter by college"
+                >
+                  <option value="all">All Colleges ({collegeOptions.length})</option>
+                  {collegeOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={mentorFilter}
+                  onChange={(e) => setMentorFilter(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-slate-700 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                  aria-label="Filter by mentor"
+                >
+                  <option value="all">All Mentors ({mentorOptions.length})</option>
+                  {mentorOptions.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -930,74 +1018,164 @@ export const AdminTelegramInboxScreen: React.FC = () => {
                   </div>
                 </header>
 
+                {/* 2 Separate Windows: Telegram vs Mentor Chat (Read-Only, zero read receipts) */}
+                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/90 px-4 py-2">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveWindow("telegram");
+                        if (activeThread.unreadCount > 0) {
+                          markTelegramRead(activeThread);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        activeWindow === "telegram"
+                          ? "bg-sky-600 text-white shadow-sm"
+                          : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Telegram
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                          activeWindow === "telegram"
+                            ? "bg-white/20 text-white"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {telegramMessages.length}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveWindow("mentor")}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        activeWindow === "mentor"
+                          ? "bg-violet-600 text-white shadow-sm"
+                          : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      <MessageSquare className="h-3.5 w-3.5" />
+                      Mentor Chat
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                          activeWindow === "mentor"
+                            ? "bg-white/20 text-white"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {mentorMessages.length}
+                      </span>
+                    </button>
+                  </div>
+
+                  {activeWindow === "mentor" && (
+                    <span className="hidden rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-[10px] font-semibold text-violet-700 sm:inline-flex">
+                      Read-only · No read receipts
+                    </span>
+                  )}
+                </div>
+
                 {/* Chat Timeline + Optional Info Sidebar */}
                 <div className="flex min-h-0 flex-1 overflow-hidden">
                   <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-                    {activeThread.messages.map((msg) => {
-                      const isOutbound = msg.senderRole !== "STUDENT";
+                    {visibleMessages.length === 0 ? (
+                      <div className="flex h-full flex-col items-center justify-center py-12 text-center text-xs text-slate-500">
+                        <MessageSquare className="mb-2 h-7 w-7 text-slate-300" />
+                        {activeWindow === "telegram"
+                          ? `No Telegram messages with ${activeThread.studentName} yet.`
+                          : `No Mentor Chat messages with ${activeThread.studentName} yet.`}
+                      </div>
+                    ) : (
+                      visibleMessages.map((msg) => {
+                        const isOutbound = msg.senderRole !== "STUDENT";
+                        const senderBadge =
+                          activeWindow === "telegram"
+                            ? msg.senderRole === "BOT"
+                              ? { label: "Sent by Bot", cls: "bg-sky-100 text-sky-800 border-sky-200" }
+                              : msg.senderRole === "ADMIN"
+                              ? { label: "Sent by Admin", cls: "bg-indigo-100 text-indigo-800 border-indigo-200" }
+                              : msg.senderRole === "MENTOR"
+                              ? { label: "Sent by Mentor", cls: "bg-violet-100 text-violet-800 border-violet-200" }
+                              : { label: "From Learner", cls: "bg-slate-100 text-slate-700 border-slate-200" }
+                            : msg.senderRole === "MENTOR"
+                            ? { label: "Mentor", cls: "bg-violet-100 text-violet-800 border-violet-200" }
+                            : { label: msg.readAt ? "Learner (Seen by Mentor)" : "Learner (Unread by Mentor)", cls: msg.readAt ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-amber-50 text-amber-700 border-amber-200" };
 
-                      return (
-                        <div
-                          key={msg.id}
-                          className={`flex flex-col ${
-                            isOutbound ? "items-end" : "items-start"
-                          }`}
-                        >
+                        return (
                           <div
-                            className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 shadow-sm sm:max-w-[70%] ${
-                              isOutbound
-                                ? msg.status === "failed"
-                                  ? "rounded-tr-sm border border-rose-200 bg-rose-50 text-rose-900"
-                                  : msg.senderRole === "BOT"
-                                  ? "rounded-tr-sm border border-slate-200 bg-slate-100 text-slate-800"
-                                  : "rounded-tr-sm bg-indigo-600 text-white"
-                                : "rounded-tl-sm border border-slate-200 bg-white text-slate-800"
+                            key={msg.id}
+                            className={`flex flex-col ${
+                              isOutbound ? "items-end" : "items-start"
                             }`}
                           >
-                            <div className="mb-0.5 flex items-center gap-1.5 text-[10px] opacity-80">
-                              {msg.senderRole === "BOT" ? (
-                                <Bot className="h-3 w-3" />
-                              ) : (
-                                <User className="h-3 w-3" />
-                              )}
-                              <span className="font-semibold">{msg.senderName}</span>
-                            </div>
-                            <p className="whitespace-pre-wrap text-[13px] leading-relaxed">
-                              {msg.text}
-                            </p>
+                            <span
+                              className={`mb-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${senderBadge.cls}`}
+                            >
+                              {senderBadge.label}
+                            </span>
                             <div
-                              className={`mt-1.5 flex items-center justify-end gap-1 text-[10px] ${
-                                isOutbound && msg.senderRole === "ADMIN" && msg.status !== "failed"
-                                  ? "text-indigo-100"
-                                  : "text-slate-400"
+                              className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 shadow-sm sm:max-w-[70%] ${
+                                isOutbound
+                                  ? msg.status === "failed"
+                                    ? "rounded-tr-sm border border-rose-200 bg-rose-50 text-rose-900"
+                                    : activeWindow === "mentor"
+                                    ? "rounded-tr-sm border border-violet-200 bg-violet-50 text-slate-800"
+                                    : msg.senderRole === "BOT"
+                                    ? "rounded-tr-sm border border-sky-200 bg-sky-50 text-slate-800"
+                                    : "rounded-tr-sm bg-indigo-600 text-white"
+                                  : activeWindow === "mentor"
+                                  ? "rounded-tl-sm border border-violet-200 bg-white text-slate-800"
+                                  : "rounded-tl-sm border border-sky-200 bg-white text-slate-800"
                               }`}
                             >
-                              <span>{formatTime(msg.sentAt)}</span>
-                              {isOutbound && msg.status !== "failed" && msg.senderRole === "ADMIN" && (
-                                <DeliveryTick status={msg.status} />
-                              )}
-                              {isOutbound && msg.senderRole === "BOT" && msg.status !== "failed" && (
-                                <span className="capitalize">{msg.status}</span>
-                              )}
-                            </div>
-                          </div>
-
-                          {msg.status === "failed" && (
-                            <div className="mt-1 flex items-center gap-2 text-[11px] text-rose-600">
-                              <span>{msg.deliveryError || "Telegram delivery failed"}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleRetryFailed(activeThread.id, msg.id)}
-                                className="inline-flex items-center gap-1 rounded bg-rose-100 px-2 py-0.5 font-semibold text-rose-700 hover:bg-rose-200"
+                              <div className="mb-0.5 flex items-center gap-1.5 text-[10px] opacity-80">
+                                {msg.senderRole === "BOT" ? (
+                                  <Bot className="h-3 w-3" />
+                                ) : (
+                                  <User className="h-3 w-3" />
+                                )}
+                                <span className="font-semibold">{msg.senderName}</span>
+                              </div>
+                              <p className="whitespace-pre-wrap text-[13px] leading-relaxed">
+                                {msg.text}
+                              </p>
+                              <div
+                                className={`mt-1.5 flex items-center justify-end gap-1 text-[10px] ${
+                                  isOutbound && activeWindow === "telegram" && msg.senderRole === "ADMIN" && msg.status !== "failed"
+                                    ? "text-indigo-100"
+                                    : "text-slate-400"
+                                }`}
                               >
-                                <RefreshCw className="h-3 w-3" />
-                                Retry
-                              </button>
+                                <span>{formatTime(msg.sentAt)}</span>
+                                {isOutbound && activeWindow === "telegram" && msg.status !== "failed" && msg.senderRole === "ADMIN" && (
+                                  <DeliveryTick status={msg.status} />
+                                )}
+                                {isOutbound && msg.senderRole === "BOT" && msg.status !== "failed" && (
+                                  <span className="capitalize">{msg.status}</span>
+                                )}
+                              </div>
                             </div>
-                          )}
-                        </div>
-                      );
-                    })}
+
+                            {msg.status === "failed" && (
+                              <div className="mt-1 flex items-center gap-2 text-[11px] text-rose-600">
+                                <span>{msg.deliveryError || "Telegram delivery failed"}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRetryFailed(activeThread.id, msg.id)}
+                                  className="inline-flex items-center gap-1 rounded bg-rose-100 px-2 py-0.5 font-semibold text-rose-700 hover:bg-rose-200"
+                                >
+                                  <RefreshCw className="h-3 w-3" />
+                                  Retry
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
                     <div ref={messagesEndRef} />
                   </div>
 
@@ -1125,9 +1303,16 @@ export const AdminTelegramInboxScreen: React.FC = () => {
                   </div>
                 )}
 
-                {/* Minimal Composer (no AI icon, no attachment icon, no bottom helper text) */}
+                {/* Minimal Composer (Telegram only; Mentor Chat is strictly read-only) */}
                 <footer className="border-t border-slate-200 bg-white p-3">
-                  {!activeThread.telegramVerified ? (
+                  {activeWindow === "mentor" ? (
+                    <div className="flex items-center justify-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2.5 text-xs font-medium text-violet-800">
+                      <Info className="h-4 w-4 shrink-0 text-violet-600" />
+                      <span>
+                        Read-only view — only the assigned mentor ({activeThread.mentorName}) can reply or mark Mentor Chat messages as read.
+                      </span>
+                    </div>
+                  ) : !activeThread.telegramVerified ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
                       <div className="flex items-center gap-2">
                         <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
