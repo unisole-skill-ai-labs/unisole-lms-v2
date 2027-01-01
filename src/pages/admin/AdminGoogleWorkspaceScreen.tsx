@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ShieldCheck } from "lucide-react";
 import { API_BASE, TOKEN_STORAGE_KEY } from "@/lib/v2Api";
 
 type ProbeStatus = "OK" | "FAIL" | "NOT_CONFIGURED";
@@ -8,7 +8,7 @@ interface ApiProbeResult {
   id: string;
   name: string;
   status: ProbeStatus;
-  authMode: "OAUTH2" | "SERVICE_ACCOUNT_DWD" | "NONE";
+  authMode: "SERVICE_ACCOUNT_DWD" | "NONE";
   httpStatus?: number;
   latencyMs: number;
   summary: string;
@@ -21,14 +21,13 @@ interface EnvVarStatus {
   name: string;
   set: boolean;
   preview: string;
-  category: string;
+  required: boolean;
   requiredFor: string;
 }
 
 interface ScopeStatus {
   scope: string;
   label: string;
-  grantedInOAuth: boolean;
   neededFor: string;
 }
 
@@ -42,6 +41,8 @@ interface AccessMatrixRow {
 interface DiagnosticsReport {
   timestamp: string;
   sdk: { package: string; loaded: boolean };
+  isolatedFromLegacyLms: boolean;
+  legacyNote: string;
   summary: {
     totalProbes: number;
     working: number;
@@ -50,19 +51,14 @@ interface DiagnosticsReport {
     activeAuthModes: string[];
   };
   authFlow: {
-    currentOAuth2: {
-      configured: boolean;
-      email: string | null;
-      grantedScopes: string[];
-      expiresInSec: number | null;
-      description: string;
-    };
     serviceAccountDwd: {
       configured: boolean;
       saEmail: string | null;
       saClientId: string | null;
+      saProjectId: string | null;
       adminImpersonationEmail: string | null;
       loadError: string | null;
+      dwdScopesCsv: string;
       description: string;
     };
   };
@@ -185,17 +181,15 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Google Workspace Diagnostics</h1>
+          <h1 className="text-xl font-bold text-slate-900">Google Workspace (Business Standard) — LMS V2</h1>
           <p className="text-xs text-slate-500">
             Backend: <code className="rounded bg-slate-100 px-1 py-0.5">{API_BASE}</code>
             {report && (
               <>
-                {" "}
-                · SDK: <code className="rounded bg-slate-100 px-1 py-0.5">{report.sdk.package}</code>
-                {" "}
-                · Active auth:{" "}
+                {" "}· SDK: <code className="rounded bg-slate-100 px-1 py-0.5">{report.sdk.package}</code>
+                {" "}· Auth:{" "}
                 <code className="rounded bg-slate-100 px-1 py-0.5">
-                  {report.summary.activeAuthModes.join(", ") || "NONE"}
+                  {report.summary.activeAuthModes.join(", ") || "NOT_CONFIGURED"}
                 </code>
               </>
             )}
@@ -209,6 +203,16 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
           {loading ? "Checking..." : "Refresh Diagnostics"}
         </button>
+      </div>
+
+      <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-900">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+        <div>
+          <strong>Isolated from Legacy LMS:</strong> Old LMS credentials (<code>GOOGLE_OAUTH_*</code> /{" "}
+          <code>GDRIVE_ROOT_FOLDER_ID</code>) are completely untouched and NOT used here. This screen connects strictly
+          to your new <strong>Google Workspace Business Standard</strong> account via Service Account + Domain-Wide
+          Delegation.
+        </div>
       </div>
 
       {error && (
@@ -236,59 +240,45 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">Auth Flow #1 — OAuth2 Refresh Token</h2>
-                <Badge value={report.authFlow.currentOAuth2.configured ? "OK" : "NOT_CONFIGURED"} />
-              </div>
-              <p className="text-xs text-slate-500">{report.authFlow.currentOAuth2.description}</p>
-              <div className="text-xs text-slate-700">
-                <strong>Account:</strong>{" "}
-                <code className="rounded bg-slate-100 px-1">
-                  {report.authFlow.currentOAuth2.email || "See Drive API probe below"}
-                </code>
-              </div>
-              <div className="text-xs text-slate-700">
-                <strong>Granted Scopes:</strong>
-                <div className="mt-1 space-y-1">
-                  {report.authFlow.currentOAuth2.grantedScopes.length > 0 ? (
-                    report.authFlow.currentOAuth2.grantedScopes.map((s) => (
-                      <div key={s}>
-                        <code className="rounded bg-slate-100 px-1 text-[11px]">{s}</code>
-                      </div>
-                    ))
-                  ) : (
-                    <span className="text-slate-400">None</span>
-                  )}
-                </div>
-              </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Auth Flow — Service Account + Domain-Wide Delegation (Workspace)
+              </h2>
+              <Badge value={report.authFlow.serviceAccountDwd.configured ? "OK" : "NOT_CONFIGURED"} />
             </div>
-
-            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">Auth Flow #2 — Service Account + DWD</h2>
-                <Badge value={report.authFlow.serviceAccountDwd.configured ? "OK" : "NOT_CONFIGURED"} />
-              </div>
-              <p className="text-xs text-slate-500">{report.authFlow.serviceAccountDwd.description}</p>
-              <div className="text-xs text-slate-700">
-                <strong>SA Email:</strong>{" "}
+            <p className="text-xs text-slate-500">{report.authFlow.serviceAccountDwd.description}</p>
+            <div className="grid grid-cols-1 gap-1.5 text-xs text-slate-700 sm:grid-cols-2">
+              <div>
+                <strong>Service Account Email:</strong>{" "}
                 <code className="rounded bg-slate-100 px-1">
                   {report.authFlow.serviceAccountDwd.saEmail || "—"}
                 </code>
               </div>
-              <div className="text-xs text-slate-700">
-                <strong>Admin Impersonation:</strong>{" "}
+              <div>
+                <strong>Client ID (for DWD):</strong>{" "}
+                <code className="rounded bg-slate-100 px-1">
+                  {report.authFlow.serviceAccountDwd.saClientId || "—"}
+                </code>
+              </div>
+              <div>
+                <strong>GCP Project:</strong>{" "}
+                <code className="rounded bg-slate-100 px-1">
+                  {report.authFlow.serviceAccountDwd.saProjectId || "—"}
+                </code>
+              </div>
+              <div>
+                <strong>Super Admin Email:</strong>{" "}
                 <code className="rounded bg-slate-100 px-1">
                   {report.authFlow.serviceAccountDwd.adminImpersonationEmail || "—"}
                 </code>
               </div>
-              {report.authFlow.serviceAccountDwd.loadError && (
-                <div className="text-xs text-rose-600">
-                  <strong>Load error:</strong> {report.authFlow.serviceAccountDwd.loadError}
-                </div>
-              )}
             </div>
+            {report.authFlow.serviceAccountDwd.loadError && (
+              <div className="text-xs text-rose-600">
+                <strong>Load error:</strong> {report.authFlow.serviceAccountDwd.loadError}
+              </div>
+            )}
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -367,7 +357,7 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
               <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-900">
-                Environment Variables (Masked)
+                Dedicated LMS V2 Env Vars (Masked)
               </div>
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-500">
@@ -382,7 +372,10 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
                     <tr key={e.name}>
                       <td className="px-4 py-2 align-top">
                         <code className="font-semibold text-slate-800">{e.name}</code>
-                        <div className="text-[11px] text-slate-400">{e.requiredFor}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {e.required ? "Required · " : "Optional · "}
+                          {e.requiredFor}
+                        </div>
                       </td>
                       <td className="px-4 py-2 align-top">
                         <Badge value={e.set ? "OK" : "NOT_CONFIGURED"} />
@@ -396,33 +389,24 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
               </table>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-              <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-900">
-                Scopes Checklist (OAuth2 vs Required)
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2">
+              <div className="text-sm font-semibold text-slate-900">
+                Scopes to Authorize in Domain-Wide Delegation
               </div>
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>
-                    <th className="px-4 py-2 font-medium">Scope</th>
-                    <th className="px-4 py-2 font-medium">In OAuth2?</th>
-                    <th className="px-4 py-2 font-medium">Needed For</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {report.scopeChecklist.map((s) => (
-                    <tr key={s.scope}>
-                      <td className="px-4 py-2 align-top">
-                        <div className="font-semibold text-slate-800">{s.label}</div>
-                        <code className="text-[11px] text-slate-400">{s.scope}</code>
-                      </td>
-                      <td className="px-4 py-2 align-top">
-                        <Badge value={s.grantedInOAuth ? "OK" : "NOT_CONFIGURED"} />
-                      </td>
-                      <td className="px-4 py-2 align-top text-slate-600">{s.neededFor}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <p className="text-[11px] text-slate-500">
+                Paste this comma-separated list into{" "}
+                <code>admin.google.com → Security → API controls → Domain-wide delegation</code>:
+              </p>
+              <pre className="overflow-x-auto rounded-lg bg-slate-950 p-2.5 text-[11px] text-slate-100">
+                {report.authFlow.serviceAccountDwd.dwdScopesCsv}
+              </pre>
+              <ul className="space-y-1 pt-1 text-[11px] text-slate-600">
+                {report.scopeChecklist.map((s) => (
+                  <li key={s.scope}>
+                    <strong>{s.label}:</strong> {s.neededFor}
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </>
@@ -443,8 +427,8 @@ export const AdminGoogleWorkspaceScreen: React.FC = () => {
           <input
             value={hostEmail}
             onChange={(e) => setHostEmail(e.target.value)}
-            placeholder="Host email (optional, defaults to admin email)"
-            className="min-w-[240px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+            placeholder="Host email (optional, defaults to Super Admin email)"
+            className="min-w-[260px] rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
           />
           <select
             value={accessType}
