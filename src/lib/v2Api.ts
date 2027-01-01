@@ -859,4 +859,137 @@ export const v2Api = {
         method: "DELETE",
       }
     ),
+  getAdminAnalyticsOverview: (params?: { days?: number; role?: string; batchId?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set("days", String(params.days));
+    if (params?.role) qs.set("role", params.role);
+    if (params?.batchId) qs.set("batchId", params.batchId);
+    return request<AnalyticsOverviewResponse>(`/api/v2/analytics/admin/overview?${qs.toString()}`);
+  },
+  getAdminAnalyticsUsers: (params?: {
+    days?: number;
+    role?: string;
+    batchId?: string;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set("days", String(params.days));
+    if (params?.role) qs.set("role", params.role);
+    if (params?.batchId) qs.set("batchId", params.batchId);
+    if (params?.q) qs.set("q", params.q);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    return request<{ users: AnalyticsUserRow[]; limit: number; offset: number }>(
+      `/api/v2/analytics/admin/users?${qs.toString()}`
+    );
+  },
+  getAdminAnalyticsUserTimeline: (userId: string, params?: { days?: number; limit?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set("days", String(params.days));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    return request<AnalyticsUserTimelineResponse>(
+      `/api/v2/analytics/admin/users/${encodeURIComponent(userId)}/timeline?${qs.toString()}`
+    );
+  },
+  triggerAdminAnalyticsRollup: (date?: string) =>
+    request<{ ok: boolean; today: any; yesterday: any }>(`/api/v2/analytics/admin/rollup`, {
+      method: "POST",
+      body: JSON.stringify(date ? { date } : {}),
+    }),
 };
+
+export interface AnalyticsOverviewResponse {
+  rangeDays: number;
+  role: string;
+  batchId: string | null;
+  retentionDays: number;
+  kpis: {
+    activeUsers: number;
+    activeStudents: number;
+    activeMentors: number;
+    totalLogins: number;
+    totalSessions: number;
+    totalPageViews: number;
+    totalClicks: number;
+    totalActivities: number;
+    totalEvents: number;
+    avgEventsPerActiveUser: number;
+  };
+  dailySeries: Array<{
+    date: string;
+    activeUsers: number;
+    logins: number;
+    pageViews: number;
+    clicks: number;
+    activities: number;
+  }>;
+  topEvents: Array<{
+    eventName: string;
+    eventCategory: string;
+    totalCount: number;
+    uniqueUsers: number;
+  }>;
+  devices: {
+    byType: Array<{ name: string; sessions: number; users: number }>;
+    byOs: Array<{ name: string; sessions: number }>;
+    byBrowser: Array<{ name: string; sessions: number }>;
+  };
+  batches: Array<{ id: string; name: string }>;
+}
+
+export interface AnalyticsUserRow {
+  userId: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  sessionCount: number;
+  loginCount: number;
+  pageViewCount: number;
+  clickCount: number;
+  activityCount: number;
+  lastSeenAt: string | null;
+  lastDeviceType: string | null;
+  lastOs: string | null;
+  lastBrowser: string | null;
+  lastScreenSize: string | null;
+  lastIp: string | null;
+}
+
+export interface AnalyticsUserTimelineResponse {
+  user: { id: string; name: string; email: string; phone: string; role: string } | null;
+  sessions: Array<{
+    id: string;
+    deviceType: string | null;
+    os: string | null;
+    browser: string | null;
+    screenSize: string | null;
+    language: string | null;
+    timezone: string | null;
+    ip: string | null;
+    entryPath: string | null;
+    exitPath: string | null;
+    eventCount: number;
+    isImpersonation: boolean;
+    actorUserId: string | null;
+    startedAt: string;
+    lastSeenAt: string;
+  }>;
+  events: Array<{
+    id: string;
+    sessionId: string;
+    batchId: string | null;
+    eventName: string;
+    eventCategory: string;
+    routePath: string | null;
+    targetLabel: string | null;
+    entityType: string | null;
+    entityId: string | null;
+    metadata: Record<string, unknown>;
+    isImpersonation: boolean;
+    actorUserId: string | null;
+    occurredAt: string;
+  }>;
+}
