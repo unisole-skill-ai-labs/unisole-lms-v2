@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
@@ -119,6 +119,12 @@ const DeliveryTick: React.FC<{ status: TelegramDeliveryStatus }> = ({ status }) 
 
 export const AdminTelegramInboxScreen: React.FC = () => {
   const { isMockMode } = useLmsStore();
+  const [searchParams] = useSearchParams();
+  const initialBatchId = searchParams.get("batchId") || "";
+  const initialStudentId = searchParams.get("studentId") || "";
+  const initialWindow = searchParams.get("window") === "mentor" ? "mentor" : "telegram";
+  const appliedStudentParamRef = useRef<string>("");
+
   const [threads, setThreads] = useState<TelegramLearnerThread[]>(
     isMockMode ? INITIAL_DATASET.threads : []
   );
@@ -129,8 +135,8 @@ export const AdminTelegramInboxScreen: React.FC = () => {
   const [selectedThreadId, setSelectedThreadId] = useState<string>(
     isMockMode ? INITIAL_DATASET.threads[0]?.id || "" : ""
   );
-  const [mobileShowChat, setMobileShowChat] = useState(false);
-  const [activeWindow, setActiveWindow] = useState<"telegram" | "mentor">("telegram");
+  const [mobileShowChat, setMobileShowChat] = useState(Boolean(initialStudentId));
+  const [activeWindow, setActiveWindow] = useState<"telegram" | "mentor">(initialWindow);
 
   const loadLiveThreads = useCallback(async () => {
     if (isMockMode) {
@@ -163,9 +169,21 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     void loadLiveThreads();
   }, [loadLiveThreads]);
 
+  // Sync URL query params once when redirected from /batches/:batchId/inbox*
+  useEffect(() => {
+    if (initialStudentId && threads.length > 0 && appliedStudentParamRef.current !== initialStudentId) {
+      const match = threads.find((t) => t.studentId === initialStudentId);
+      if (match) {
+        setSelectedThreadId(match.id);
+        setMobileShowChat(true);
+        appliedStudentParamRef.current = initialStudentId;
+      }
+    }
+  }, [initialStudentId, threads]);
+
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
-  const [batchFilter, setBatchFilter] = useState<string>("all");
+  const [batchFilter, setBatchFilter] = useState<string>(initialBatchId || "all");
   const [collegeFilter, setCollegeFilter] = useState<string>("all");
   const [mentorFilter, setMentorFilter] = useState<string>("all");
   const [linkFilter, setLinkFilter] = useState<LinkFilter>("all");

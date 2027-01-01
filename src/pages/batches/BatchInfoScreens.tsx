@@ -306,10 +306,18 @@ export const BatchInfoScreen: React.FC = () => {
           </BentoItem>
           <BentoItem className="!border-0 !bg-transparent !shadow-none">
             <EntityNavCard
-              to={`/batches/${batch.id}/inbox`}
+              to={
+                isAdmin
+                  ? `/admin/telegram?batchId=${encodeURIComponent(batch.id)}&window=mentor`
+                  : `/batches/${batch.id}/inbox`
+              }
               title="Inbox"
-              description="Unified 1-to-1 student chat with attachments & links."
-              meta="Direct learner messages"
+              description={
+                isAdmin
+                  ? "View Mentor Chat read-only inside the Central Messaging System."
+                  : "Unified 1-to-1 student chat with attachments & links."
+              }
+              meta={isAdmin ? "Central Messaging (Read-only)" : "Direct learner messages"}
               icon={<MessageSquare className="h-5 w-5" />}
               accent="orange"
             />

@@ -1664,6 +1664,10 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const markThreadRead = useCallback(
     (batchId: string, studentId: string, readerRole: "student" | "mentor" | "admin") => {
+      // Central principle: Admin (or Mentor Masquerade) must NEVER mark Mentor Chat messages as read.
+      if (readerRole === "admin" || (readerRole === "mentor" && masqueradeMentorId)) {
+        return;
+      }
       const hasUnread = messagesRef.current.some((m) => {
         if (m.batchId !== batchId || m.studentId !== studentId) return false;
         const isIncoming =
@@ -1690,12 +1694,11 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (readerRole === "student") {
           v2Api.markStudentChatRead(batchId).catch(() => {});
         } else {
-          const ch = readerRole === "admin" ? undefined : "MENTOR";
-          v2Api.markBatchThreadRead(batchId, studentId, ch).catch(() => {});
+          v2Api.markBatchThreadRead(batchId, studentId, "MENTOR").catch(() => {});
         }
       }
     },
-    []
+    [masqueradeMentorId]
   );
 
   const markBroadcastRead = useCallback((broadcastId: string, studentId: string) => {

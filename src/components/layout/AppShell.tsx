@@ -767,7 +767,8 @@ export const AppShell: React.FC = () => {
                                 key={`${item.kind}:${item.id}`}
                                 type="button"
                                 onClick={() => {
-                                  if (item.kind === "message" && item.studentId) {
+                                  // NEVER mark Mentor Chat messages as read during Mentor Masquerade
+                                  if (item.kind === "message" && item.studentId && !masqueradeMentorId) {
                                     markThreadRead(item.batchId, item.studentId, "mentor");
                                   }
                                   setNotifOpen(false);

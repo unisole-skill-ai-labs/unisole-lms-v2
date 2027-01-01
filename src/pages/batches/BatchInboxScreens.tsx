@@ -12,7 +12,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
+import { Link, Navigate, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
 import { v2Api } from "@/lib/v2Api";
@@ -74,8 +74,9 @@ function formatThreadTime(sentAtIso?: string, sentAt?: string): string {
 
 export const InboxScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, messages, persona } = useLmsStore();
+  const { batches, students, messages, persona, masqueradeMentorId } = useLmsStore();
   const isAdmin = persona === "admin";
+  const isReadOnlyMasquerade = Boolean(masqueradeMentorId);
   const [channelFilter, setChannelFilter] = useState<"all" | "mentor" | "admin">("all");
   const [readFilter, setReadFilter] = useState<"all" | "unread">("all");
   const [query, setQuery] = useState("");
@@ -154,11 +155,23 @@ export const InboxScreen: React.FC = () => {
     return { all: batchStu.length, unread, mentor, admin };
   }, [batch, students, messages, visibleFilter]);
 
+  if (isAdmin) {
+    const params = new URLSearchParams();
+    if (batchId) params.set("batchId", batchId);
+    params.set("window", "mentor");
+    return <Navigate to={`/admin/telegram?${params.toString()}`} replace />;
+  }
+
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
   return (
     <div className="space-y-5">
       <BackLink to={`/batches/${batch.id}`} label={`Back to ${batch.name}`} />
+      {isReadOnlyMasquerade && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800">
+          Read-only view — Mentor Masquerade active. You cannot reply or mark Mentor Chat messages as seen on behalf of the mentor.
+        </div>
+      )}
       <PageHeader
         title="Inbox"
         subtitle={
@@ -356,7 +369,7 @@ export const InboxScreen: React.FC = () => {
 
 export const InboxStudentsListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, messages } = useLmsStore();
+  const { batches, students, messages, persona } = useLmsStore();
   const [query, setQuery] = useState("");
   const batch = batches.find((b) => b.id === batchId);
 
@@ -368,6 +381,13 @@ export const InboxStudentsListScreen: React.FC = () => {
       return s.name.toLowerCase().includes(q) || s.rollNumber.toLowerCase().includes(q);
     });
   }, [students, batchId, query]);
+
+  if (persona === "admin") {
+    const params = new URLSearchParams();
+    if (batchId) params.set("batchId", batchId);
+    params.set("window", "mentor");
+    return <Navigate to={`/admin/telegram?${params.toString()}`} replace />;
+  }
 
   if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
 
@@ -431,8 +451,9 @@ export const InboxStudentsListScreen: React.FC = () => {
 
 export const StudentMessageScreen: React.FC = () => {
   const { batchId, studentId } = useParams<{ batchId: string; studentId: string }>();
-  const { batches, students, messages, sendChatMessage, markThreadRead, persona, isMockMode } = useLmsStore();
+  const { batches, students, messages, sendChatMessage, markThreadRead, persona, masqueradeMentorId, isMockMode } = useLmsStore();
   const isAdmin = persona === "admin";
+  const isReadOnlyMasquerade = Boolean(masqueradeMentorId);
   const [channelTab, setChannelTab] = useState<"all" | "mentor" | "admin">("all");
   const [replyChannel, setReplyChannel] = useState<"mentor" | "admin">("mentor");
   const [text, setText] = useState("");
@@ -477,10 +498,20 @@ export const StudentMessageScreen: React.FC = () => {
   }, [thread.length]);
 
   useEffect(() => {
+    // NEVER mark Mentor Chat messages as read when Admin or masquerading as Mentor.
+    if (isAdmin || isReadOnlyMasquerade) return;
     if (batch?.id && student?.id) {
-      markThreadRead(batch.id, student.id, isAdmin ? "admin" : "mentor");
+      markThreadRead(batch.id, student.id, "mentor");
     }
-  }, [batch?.id, student?.id, thread.length, isAdmin, markThreadRead]);
+  }, [batch?.id, student?.id, thread.length, isAdmin, isReadOnlyMasquerade, markThreadRead]);
+
+  if (isAdmin) {
+    const params = new URLSearchParams();
+    if (batchId) params.set("batchId", batchId);
+    if (studentId) params.set("studentId", studentId);
+    params.set("window", "mentor");
+    return <Navigate to={`/admin/telegram?${params.toString()}`} replace />;
+  }
 
   if (!batch || !student) {
     return <BackLink to={`/batches/${batchId || ""}/inbox`} label="Back to Inbox" />;
@@ -488,9 +519,9 @@ export const StudentMessageScreen: React.FC = () => {
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) return;
-    const ch: "mentor" | "admin" = isAdmin ? replyChannel : "mentor";
-    sendChatMessage(batch.id, student.id, ch === "admin" ? "admin" : "mentor", text.trim(), attachment.trim(), ch);
+    if (isReadOnlyMasquerade || !text.trim()) return;
+    const ch: "mentor" | "admin" = "mentor";
+    sendChatMessage(batch.id, student.id, "mentor", text.trim(), attachment.trim(), ch);
     setText("");
     setAttachment("");
     setShowAttachment(false);
@@ -550,7 +581,7 @@ export const StudentMessageScreen: React.FC = () => {
           </div>
         </Link>
 
-        {!student.telegramVerified && (
+        {!student.telegramVerified && !isReadOnlyMasquerade && (
           <button
             type="button"
             onClick={() => setTgLinkModalOpen(true)}
@@ -723,6 +754,11 @@ export const StudentMessageScreen: React.FC = () => {
       </div>
 
       {/* Pinned Standard Bottom Composer */}
+      {isReadOnlyMasquerade ? (
+        <div className="border-t border-amber-200 bg-amber-50 px-4 py-3 text-center text-xs font-medium text-amber-800 shrink-0">
+          Read-only view — only the assigned mentor can reply or mark Mentor Chat messages as seen.
+        </div>
+      ) : (
       <form
         onSubmit={handleSend}
         className="border-t border-slate-200 bg-white px-3 py-2.5 sm:px-4 space-y-2 shrink-0"
@@ -811,6 +847,7 @@ export const StudentMessageScreen: React.FC = () => {
           </button>
         </div>
       </form>
+      )}
 
       {tgLinkToast && (
         <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-lg">
