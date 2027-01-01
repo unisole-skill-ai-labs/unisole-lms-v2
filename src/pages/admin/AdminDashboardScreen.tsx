@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Layers,
+  MessageSquare,
   ShieldCheck,
   UserCheck,
   Users,
@@ -113,7 +114,7 @@ export const AdminDashboardScreen: React.FC = () => {
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
           Operations
         </h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <EntityNavCard
             to="/mentors"
             title="Mentor Management"
@@ -129,6 +130,14 @@ export const AdminDashboardScreen: React.FC = () => {
             meta={`${batches.length} ${batches.length === 1 ? "cohort" : "cohorts"}`}
             icon={<Layers className="h-6 w-6" />}
             accent="green"
+          />
+          <EntityNavCard
+            to="/admin/telegram"
+            title="Central Messaging System"
+            description="Centralized learner Telegram chats, delivery status & manual verification."
+            meta="Mock JSON preview"
+            icon={<MessageSquare className="h-6 w-6" />}
+            accent="violet"
           />
         </div>
       </div>
