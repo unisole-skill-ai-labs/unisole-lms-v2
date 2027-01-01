@@ -82,6 +82,8 @@ export interface TelegramLearnerThread {
   telegramChatId: string | null;
   /** Formatted '@' + public.users.telegram_username (matches v2 API) */
   telegramHandle: string | null;
+  /** True when user was created via Admin-only Add Test Learner flow */
+  isTestLearner?: boolean;
   /** Stored in public.users.metadata.telegramVerification */
   verification: TelegramVerificationMetadata;
   unreadCount: number;

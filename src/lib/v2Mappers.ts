@@ -184,6 +184,7 @@ export function mapApiStudent(raw: any, fallbackBatchId: string): Student {
     logbookHours: Number(raw.logbookHours ?? raw.logbook_hours ?? 0),
     telegramVerified: Boolean(raw.telegramVerified ?? raw.telegram_verified ?? false),
     telegramHandle: raw.telegramHandle || raw.telegram_handle || undefined,
+    isTestLearner: Boolean(raw.isTestLearner ?? raw.metadata?.isTestLearner ?? false),
   };
 }
 
