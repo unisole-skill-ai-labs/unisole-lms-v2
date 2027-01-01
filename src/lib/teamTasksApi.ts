@@ -7,7 +7,7 @@ import type {
   TeamTaskUpdate,
 } from "@/types/teamTasks";
 
-const BASE = `${API_BASE}/v2/admin/team-tasks`;
+const BASE = `${API_BASE}/api/v2/admin/team-tasks`;
 
 function authHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
