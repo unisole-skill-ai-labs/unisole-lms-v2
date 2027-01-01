@@ -353,9 +353,11 @@ interface LmsStoreContextValue {
   activeMentorId: string;
   activeStudentId: string;
   masqueradeStudentId: string | null;
+  masqueradeMentorId: string | null;
   masqueradeReturnPath: string | null;
   lastLogoutTarget: "/login" | "/admin/login";
   startMasquerade: (studentId: string, returnPath?: string) => void;
+  startMentorMasquerade: (mentorId: string, returnPath?: string) => void;
   exitMasquerade: () => string;
   isMockMode: boolean;
   apiBaseUrl: string;
@@ -428,6 +430,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [activeMentorId, setActiveMentorId] = useState<string>("mnt_1");
   const [activeStudentId, setActiveStudentId] = useState<string>("stu_1");
   const [masqueradeStudentId, setMasqueradeStudentId] = useState<string | null>(null);
+  const [masqueradeMentorId, setMasqueradeMentorId] = useState<string | null>(null);
   const [masqueradeReturnPath, setMasqueradeReturnPath] = useState<string | null>(() =>
     typeof window !== "undefined" ? localStorage.getItem(MASQUERADE_RETURN_KEY) : null
   );
@@ -943,6 +946,57 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
   };
 
+  const startMentorMasquerade = (mentorId: string, returnPath?: string) => {
+    if (persona !== "admin") return;
+    if (returnPath) {
+      setMasqueradeReturnPath(returnPath);
+      if (typeof window !== "undefined") {
+        localStorage.setItem(MASQUERADE_RETURN_KEY, returnPath);
+      }
+    }
+    if (USE_MOCK_DATA) {
+      setMasqueradeStudentId(null);
+      setMasqueradeMentorId(mentorId);
+      setActiveMentorId(mentorId);
+      setPersona("mentor");
+      return;
+    }
+    const previousToken = getStoredToken();
+    v2Api
+      .impersonateStudent(mentorId)
+      .then((res) => {
+        const nextToken = res.token || res.accessToken;
+        if (!nextToken) throw new Error("No impersonation token returned.");
+        if (previousToken && typeof window !== "undefined") {
+          localStorage.setItem(ADMIN_BACKUP_TOKEN_KEY, previousToken);
+        }
+        setStoredToken(nextToken);
+        setDataLoading(true);
+        return v2Api
+          .me()
+          .then(async (u) => {
+            setAuthUser(u);
+            setMasqueradeStudentId(null);
+            setMasqueradeMentorId(mentorId);
+            setActiveMentorId(mentorId);
+            setPersona("mentor");
+            clearAllSlices();
+            await loadLiveData(u, "mentor");
+          })
+          .catch((meErr) => {
+            if (previousToken) setStoredToken(previousToken);
+            if (typeof window !== "undefined") localStorage.removeItem(ADMIN_BACKUP_TOKEN_KEY);
+            throw meErr;
+          })
+          .finally(() => {
+            setDataLoading(false);
+          });
+      })
+      .catch((err: any) => {
+        setApiError(err?.message || "Failed to start mentor masquerade session.");
+      });
+  };
+
   const exitMasquerade = (): string => {
     const dest =
       masqueradeReturnPath ||
@@ -953,6 +1007,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     if (USE_MOCK_DATA) {
       setMasqueradeStudentId(null);
+      setMasqueradeMentorId(null);
       setPersona("admin");
       return dest;
     }
@@ -1809,9 +1864,11 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         activeMentorId,
         activeStudentId,
         masqueradeStudentId,
+        masqueradeMentorId,
         masqueradeReturnPath,
         lastLogoutTarget,
         startMasquerade,
+        startMentorMasquerade,
         exitMasquerade,
         isMockMode: USE_MOCK_DATA,
         apiBaseUrl: API_BASE,

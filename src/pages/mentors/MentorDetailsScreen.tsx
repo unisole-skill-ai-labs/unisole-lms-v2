@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   BarChart3,
   CalendarCheck,
+  Eye,
   KeyRound,
   Layers,
   Loader2,
@@ -21,7 +22,8 @@ export const MentorDetailsScreen: React.FC = () => {
   const { mentorId } = useParams<{ mentorId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const { mentors, batches, students, generateMentorCredentials } = useLmsStore();
+  const { mentors, batches, students, generateMentorCredentials, startMentorMasquerade, persona } =
+    useLmsStore();
   const mentor = mentors.find((m) => m.id === mentorId);
 
   const [credentials, setCredentials] = useState<MentorCredentials | null>(null);
@@ -95,6 +97,19 @@ export const MentorDetailsScreen: React.FC = () => {
               label={mentor.status}
               tone={mentor.status === "active" ? "success" : "neutral"}
             />
+            {persona === "admin" && (
+              <button
+                type="button"
+                onClick={() => {
+                  startMentorMasquerade(mentor.id, `/mentors/${mentor.id}`);
+                  navigate("/batches");
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+              >
+                <Eye className="h-3.5 w-3.5" />
+                Masquerade as Mentor
+              </button>
+            )}
             <button
               type="button"
               disabled={generating}

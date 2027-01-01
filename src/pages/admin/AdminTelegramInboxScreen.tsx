@@ -8,6 +8,7 @@ import {
   CheckCheck,
   ExternalLink,
   Info,
+  Link2,
   MessageSquare,
   Phone,
   RefreshCw,
@@ -182,6 +183,7 @@ export const AdminTelegramInboxScreen: React.FC = () => {
   const [verifyReason, setVerifyReason] = useState<string>(VERIFY_REASONS[0]);
   const [verifyNotes, setVerifyNotes] = useState("");
   const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [tgLinkModalOpen, setTgLinkModalOpen] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -464,6 +466,72 @@ export const AdminTelegramInboxScreen: React.FC = () => {
 
     setVerifyModalOpen(false);
     setToast(`${activeThread.studentName} manually verified!`);
+  };
+
+  const previewDeepLink = activeThread
+    ? `https://t.me/${botUsername}?start=tg_${activeThread.studentId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 8).padEnd(8, "0")}preview`
+    : "";
+  const previewLinkMsg = activeThread
+    ? `Hi ${activeThread.studentName}, to link your Telegram and get class alerts, click on this link:\n${previewDeepLink}\n(Valid for 15 minutes — works even if your Telegram number is different.)`
+    : "";
+
+  const handleConfirmSendTgLinkOnMentorBehalf = async () => {
+    if (!activeThread || submitting) return;
+    if (!isMockMode) {
+      setSubmitting(true);
+      try {
+        const res = await v2Api.sendAdminTelegramLinkAsMentor(activeThread.studentId);
+        const savedMsg = res.message as TelegramMessageItem;
+        setThreads((prev) =>
+          prev.map((t) =>
+            t.id === activeThread.id
+              ? {
+                  ...t,
+                  lastMessageAt: savedMsg.sentAt,
+                  messages: [...t.messages, savedMsg],
+                }
+              : t
+          )
+        );
+        setTgLinkModalOpen(false);
+        setToast(`Verification link sent in Mentor Chat on behalf of ${activeThread.mentorName}`);
+      } catch (err: any) {
+        setToast(err?.message || "Failed to send Telegram verification link.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const msg: TelegramMessageItem = {
+      id: `tgm_link_${Date.now()}`,
+      batchId: activeThread.batchId,
+      studentId: activeThread.studentId,
+      senderUserId: null,
+      senderRole: "MENTOR",
+      senderName: `${activeThread.mentorName} (via Admin)`,
+      channel: "MENTOR",
+      text: previewLinkMsg,
+      sentAt: nowIso,
+      deliveredAt: nowIso,
+      readAt: null,
+      status: "delivered",
+      telegramMessageId: null,
+      deliveryError: null,
+    };
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === activeThread.id
+          ? {
+              ...t,
+              lastMessageAt: nowIso,
+              messages: [...t.messages, msg],
+            }
+          : t
+      )
+    );
+    setTgLinkModalOpen(false);
+    setToast(`Verification link sent in Mentor Chat on behalf of ${activeThread.mentorName} (preview)`);
   };
 
   const handleSend = async () => {
@@ -1306,11 +1374,23 @@ export const AdminTelegramInboxScreen: React.FC = () => {
                 {/* Minimal Composer (Telegram only; Mentor Chat is strictly read-only) */}
                 <footer className="border-t border-slate-200 bg-white p-3">
                   {activeWindow === "mentor" ? (
-                    <div className="flex items-center justify-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2.5 text-xs font-medium text-violet-800">
-                      <Info className="h-4 w-4 shrink-0 text-violet-600" />
-                      <span>
-                        Read-only view — only the assigned mentor ({activeThread.mentorName}) can reply or mark Mentor Chat messages as read.
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2.5 text-xs font-medium text-violet-800">
+                      <div className="flex items-center gap-2">
+                        <Info className="h-4 w-4 shrink-0 text-violet-600" />
+                        <span>
+                          Read-only view — only the assigned mentor ({activeThread.mentorName}) can reply or mark Mentor Chat messages as read.
+                        </span>
+                      </div>
+                      {!activeThread.telegramVerified && (
+                        <button
+                          type="button"
+                          onClick={() => setTgLinkModalOpen(true)}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-[11px] font-semibold text-white transition hover:bg-sky-700"
+                        >
+                          <Link2 className="h-3.5 w-3.5" />
+                          Send Telegram Link (as Mentor)
+                        </button>
+                      )}
                     </div>
                   ) : !activeThread.telegramVerified ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
@@ -1361,6 +1441,77 @@ export const AdminTelegramInboxScreen: React.FC = () => {
           </section>
         </div>
       </div>
+
+      {/* Send Telegram Verification Link Modal (on Mentor's behalf) */}
+      {tgLinkModalOpen && activeThread && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="send-tg-link-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+              <div>
+                <h2 id="send-tg-link-title" className="text-base font-bold text-slate-900">
+                  Send Telegram Link on Mentor&apos;s Behalf
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Posts inside <strong>Mentor Chat</strong> as <strong>{activeThread.mentorName}</strong> for {activeThread.studentName}.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTgLinkModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 p-5">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500">Sent From</span>
+                  <span className="font-semibold text-violet-700">
+                    {activeThread.mentorName} (via Admin)
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center justify-between">
+                  <span className="text-slate-500">Channel</span>
+                  <span className="font-medium text-slate-700">Mentor Chat (Zero Read Receipts)</span>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 text-xs leading-relaxed text-slate-800 whitespace-pre-wrap">
+                {previewLinkMsg}
+              </div>
+
+              <p className="text-[11px] text-slate-500">
+                Frontend design preview — live backend deep-link generation &amp; mentor-behalf send API will be wired after approval.
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setTgLinkModalOpen(false)}
+                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmSendTgLinkOnMentorBehalf}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Send Link as Mentor
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Manual Telegram Verification Modal (Phone Mismatch Bypass) */}
       {verifyModalOpen && activeThread && (
