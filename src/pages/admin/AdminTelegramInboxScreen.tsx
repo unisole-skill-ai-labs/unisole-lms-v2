@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -20,6 +20,8 @@ import {
   X,
 } from "lucide-react";
 import { PageHeader, StatCard } from "@/components/ui/Primitives";
+import { useLmsStore } from "@/data/mockDb";
+import { v2Api } from "@/lib/v2Api";
 import mockTelegramRaw from "@/data/mockTelegramInbox.json";
 import type {
   TelegramDeliveryStatus,
@@ -112,11 +114,49 @@ const DeliveryTick: React.FC<{ status: TelegramDeliveryStatus }> = ({ status }) 
 };
 
 export const AdminTelegramInboxScreen: React.FC = () => {
-  const [threads, setThreads] = useState<TelegramLearnerThread[]>(INITIAL_DATASET.threads);
+  const { isMockMode } = useLmsStore();
+  const [threads, setThreads] = useState<TelegramLearnerThread[]>(
+    isMockMode ? INITIAL_DATASET.threads : []
+  );
+  const [botUsername, setBotUsername] = useState<string>(INITIAL_DATASET.botUsername);
+  const [loading, setLoading] = useState<boolean>(!isMockMode);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [selectedThreadId, setSelectedThreadId] = useState<string>(
-    INITIAL_DATASET.threads[0]?.id || ""
+    isMockMode ? INITIAL_DATASET.threads[0]?.id || "" : ""
   );
   const [mobileShowChat, setMobileShowChat] = useState(false);
+
+  const loadLiveThreads = useCallback(async () => {
+    if (isMockMode) {
+      setThreads(INITIAL_DATASET.threads);
+      setBotUsername(INITIAL_DATASET.botUsername);
+      setSelectedThreadId((cur) => cur || INITIAL_DATASET.threads[0]?.id || "");
+      setLoading(false);
+      setLoadError(null);
+      return;
+    }
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await v2Api.getAdminTelegramThreads();
+      const liveThreads = (res.threads || []) as TelegramLearnerThread[];
+      setThreads(liveThreads);
+      if (res.botUsername) setBotUsername(res.botUsername);
+      setSelectedThreadId((cur) =>
+        cur && liveThreads.some((t) => t.id === cur) ? cur : liveThreads[0]?.id || ""
+      );
+    } catch (err: any) {
+      setLoadError(err?.message || "Failed to load Telegram messages from backend.");
+      setThreads([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [isMockMode]);
+
+  useEffect(() => {
+    void loadLiveThreads();
+  }, [loadLiveThreads]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -247,9 +287,9 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     setVerifyModalOpen(true);
   };
 
-  const handleConfirmManualVerify = (e: React.FormEvent) => {
+  const handleConfirmManualVerify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread) return;
+    if (!activeThread || submitting) return;
 
     const cleanId = verifyTelegramUserId.trim();
     const rawHandle = verifyTelegramHandle.trim().replace(/^@+/, "");
@@ -271,6 +311,43 @@ export const AdminTelegramInboxScreen: React.FC = () => {
       setVerifyError(
         `Yeh Telegram ID already ${duplicate.studentName} (${duplicate.batchCode}) se linked hai.`
       );
+      return;
+    }
+
+    if (!isMockMode) {
+      setSubmitting(true);
+      setVerifyError(null);
+      try {
+        const res = await v2Api.manualVerifyStudentTelegram(activeThread.studentId, {
+          telegramUserId: cleanId,
+          telegramPhone: cleanTgPhone,
+          telegramHandle: cleanHandle,
+          reason: verifyReason,
+          notes: verifyNotes.trim() || null,
+        });
+        setThreads((prev) =>
+          prev.map((t) =>
+            t.id === activeThread.id
+              ? {
+                  ...t,
+                  telegramVerified: res.telegramVerified,
+                  telegramUserId: res.telegramUserId,
+                  telegramChatId: res.telegramChatId,
+                  telegramHandle: res.telegramHandle,
+                  verification: res.verification,
+                  lastMessageAt: res.message?.sentAt || new Date().toISOString(),
+                  messages: res.message ? [...t.messages, res.message] : t.messages,
+                }
+              : t
+          )
+        );
+        setVerifyModalOpen(false);
+        setToast(`${activeThread.studentName} manually verified!`);
+      } catch (err: any) {
+        setVerifyError(err?.message || "Failed to manually verify learner.");
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -328,10 +405,39 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     setToast(`${activeThread.studentName} manually verified!`);
   };
 
-  const handleSend = () => {
-    if (!activeThread || !activeThread.telegramVerified) return;
+  const handleSend = async () => {
+    if (!activeThread || !activeThread.telegramVerified || submitting) return;
     const text = draft.trim();
     if (!text) return;
+
+    if (!isMockMode) {
+      setSubmitting(true);
+      try {
+        const res = await v2Api.sendAdminTelegramMessage(activeThread.studentId, {
+          text,
+          batchId: activeThread.batchId,
+        });
+        const savedMsg = res.message as TelegramMessageItem;
+        setThreads((prev) =>
+          prev.map((t) =>
+            t.id === activeThread.id
+              ? {
+                  ...t,
+                  unreadCount: 0,
+                  lastMessageAt: savedMsg.sentAt,
+                  messages: [...t.messages, savedMsg],
+                }
+              : t
+          )
+        );
+        setDraft("");
+      } catch (err: any) {
+        setToast(err?.message || "Failed to send message.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     const nowIso = new Date().toISOString();
     const newMsgId = `tgm_${Date.now()}`;
@@ -390,7 +496,29 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     }, 650);
   };
 
-  const handleRetryFailed = (threadId: string, msgId: string) => {
+  const handleRetryFailed = async (threadId: string, msgId: string) => {
+    if (!isMockMode) {
+      try {
+        const res = await v2Api.retryAdminTelegramMessage(msgId);
+        setThreads((prev) =>
+          prev.map((t) =>
+            t.id === threadId
+              ? {
+                  ...t,
+                  messages: t.messages.map((m) =>
+                    m.id === msgId ? { ...m, ...res.message } : m
+                  ),
+                }
+              : t
+          )
+        );
+        setToast("Message retried successfully.");
+      } catch (err: any) {
+        setToast(err?.message || "Retry failed.");
+      }
+      return;
+    }
+
     setThreads((prev) =>
       prev.map((t) =>
         t.id === threadId
@@ -430,8 +558,32 @@ export const AdminTelegramInboxScreen: React.FC = () => {
     <div className="space-y-4">
       <PageHeader
         title="Central Messaging System"
-        subtitle={`Direct learner Telegram conversations synced with @${INITIAL_DATASET.botUsername}.`}
+        subtitle={`Direct learner Telegram conversations synced with @${botUsername}.`}
+        actions={
+          <button
+            type="button"
+            onClick={() => void loadLiveThreads()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            {isMockMode ? "Mock JSON" : "Refresh"}
+          </button>
+        }
       />
+
+      {loadError && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadLiveThreads()}
+            className="font-semibold underline hover:text-rose-900"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Only Telegram Linked & Failed Deliveries KPIs */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -549,7 +701,12 @@ export const AdminTelegramInboxScreen: React.FC = () => {
 
             {/* Thread List */}
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-              {filteredThreads.length === 0 ? (
+              {loading ? (
+                <div className="flex h-full flex-col items-center justify-center p-6 text-center text-xs text-slate-500">
+                  <RefreshCw className="mb-2 h-5 w-5 animate-spin text-indigo-500" />
+                  Loading learner conversations...
+                </div>
+              ) : filteredThreads.length === 0 ? (
                 <div className="flex h-full flex-col items-center justify-center p-6 text-center">
                   <Search className="mb-2 h-8 w-8 text-slate-300" />
                   <p className="text-sm font-semibold text-slate-700">No conversations found</p>
