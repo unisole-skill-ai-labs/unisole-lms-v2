@@ -799,4 +799,11 @@ export const v2Api = {
         method: "POST",
       }
     ),
+  markAdminTelegramThreadRead: (studentId: string) =>
+    request<{ ok: boolean; updatedCount: number }>(
+      `/api/v2/admin/telegram/students/${encodeURIComponent(studentId)}/read`,
+      {
+        method: "POST",
+      }
+    ),
 };
