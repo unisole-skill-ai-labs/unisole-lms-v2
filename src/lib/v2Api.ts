@@ -852,4 +852,11 @@ export const v2Api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  deleteAdminMentorMessage: (messageId: string) =>
+    request<{ ok: boolean; deletedId: string }>(
+      `/api/v2/admin/telegram/messages/${encodeURIComponent(messageId)}`,
+      {
+        method: "DELETE",
+      }
+    ),
 };
