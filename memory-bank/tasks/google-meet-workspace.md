@@ -7,7 +7,7 @@
 - Wired `Join Live Class` to silently auto-trigger the Playwright Host-Trigger Bot in the background (3-minute cooldown per lecture); removed manual `Trigger Host Bot` and `Sync Google Meet` buttons from the lecture header.
 - Fixed `prefers-reduced-motion` rule in `src/index.css` so `.animate-spin` loaders animate smoothly.
 - Replaced Google Drive `/preview` iframe in `src/components/lms/VideoPlayer.tsx` with native `<video>` streaming through `GET /api/google-workspace/stream/:fileId` (HTTP Range support, zero Drive branding/pop-out/Open in Drive button, `controlsList="nodownload"`).
-- Removed external Drive recording links from `BatchLecturesScreens.tsx`.
+- Removed external Drive recording links from `BatchLecturesScreens.tsx` (header, artifacts card, and raw URL below `VideoPlayer`).
 - Backend (`unisole-engine`) auto-syncs finished Meet recordings/transcripts every 3 min (`meet-sync-worker.service.ts`) and grants view-only (`anyone`/`reader`) sharing automatically via DWD `drive` scope.
 
 ## Backend Endpoints Used (`unisole-engine`)
