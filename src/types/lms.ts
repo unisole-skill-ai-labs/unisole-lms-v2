@@ -210,6 +210,17 @@ export interface ChatMessage {
   readAt?: string;
 }
 
+export interface GroupChatMessage {
+  id: string;
+  batchId: string;
+  senderUserId: string;
+  senderName: string;
+  senderRole: "mentor" | "student";
+  text: string;
+  attachmentLabel?: string;
+  sentAtIso: string;
+}
+
 export interface AnnouncementReadReceipt {
   studentId: string;
   readAt: string;

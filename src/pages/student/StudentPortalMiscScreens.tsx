@@ -10,9 +10,12 @@ import {
   Paperclip,
   Radio,
   Send,
+  Users,
 } from "lucide-react";
 import { useParams, Link } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
+import { BatchGroupChatPanel } from "@/components/chat/BatchGroupChatPanel";
+import { v2Api } from "@/lib/v2Api";
 import {
   TelegramConnectBanner,
   useTelegramBotStatus,
@@ -111,12 +114,55 @@ export const StudentMentorChatScreen: React.FC = () => {
     batches,
     mentors,
     messages,
+    groupMessages,
     sendChatMessage,
+    sendGroupMessage,
     markThreadRead,
     masqueradeStudentId,
+    isMockMode,
   } = useLmsStore();
+  const [chatTab, setChatTab] = useState<"mentor" | "group">("mentor");
+  const [liveGrp, setLiveGrp] = useState<{
+    loading: boolean;
+    error: string | null;
+    memberCount: number;
+    messages: any[];
+  }>({ loading: false, error: null, memberCount: 0, messages: [] });
   const [text, setText] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (isMockMode || chatTab !== "group") return;
+    let cancelled = false;
+    const load = (showSpin: boolean) => {
+      if (showSpin) setLiveGrp((p) => ({ ...p, loading: true, error: null }));
+      v2Api
+        .getStudentGroupChat()
+        .then((res) => {
+          if (cancelled) return;
+          setLiveGrp({
+            loading: false,
+            error: null,
+            memberCount: res.memberCount || 0,
+            messages: Array.isArray(res.messages) ? res.messages : [],
+          });
+        })
+        .catch((err: any) => {
+          if (cancelled) return;
+          setLiveGrp((p) => ({
+            ...p,
+            loading: false,
+            error: err?.message || "Failed to load group chat.",
+          }));
+        });
+    };
+    load(true);
+    const timer = window.setInterval(() => load(false), 10000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isMockMode, chatTab]);
 
   const student = students.find((s) => s.id === activeStudentId);
   const batch = batches.find((b) => b.id === student?.batchId);
@@ -173,42 +219,135 @@ export const StudentMentorChatScreen: React.FC = () => {
     );
   }
 
+  const batchGrpMsgs = isMockMode
+    ? groupMessages.filter((m) => m.batchId === batch.id)
+    : liveGrp.messages;
+  const grpMemberCount = isMockMode
+    ? (batch.studentCount ?? students.filter((s) => s.batchId === batch.id).length) + 1
+    : liveGrp.memberCount || (batch.studentCount ?? 0) + 1;
+
+  const chatToggleBar = (
+    <div className="mx-auto grid w-full max-w-3xl grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-100/90 p-1.5 shadow-sm">
+      <button
+        type="button"
+        onClick={() => setChatTab("mentor")}
+        className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all ${
+          chatTab === "mentor"
+            ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/80"
+            : "text-slate-600 hover:text-slate-900"
+        }`}
+      >
+        <MessageSquare className="h-4 w-4" />
+        Mentor Chat
+      </button>
+      <button
+        type="button"
+        onClick={() => setChatTab("group")}
+        className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all ${
+          chatTab === "group"
+            ? "bg-indigo-600 text-white shadow-sm"
+            : "text-slate-600 hover:text-slate-900"
+        }`}
+      >
+        <Users className="h-4 w-4" />
+        Group Chat
+        {batchGrpMsgs.length > 0 && (
+          <span
+            className={`rounded-full px-2 py-0.5 font-mono text-[11px] ${
+              chatTab === "group" ? "bg-white/20 text-white" : "bg-slate-200/80 text-slate-600"
+            }`}
+          >
+            {batchGrpMsgs.length}
+          </span>
+        )}
+      </button>
+    </div>
+  );
+
+  if (chatTab === "group") {
+    return (
+      <div className="space-y-3">
+        {chatToggleBar}
+        <BatchGroupChatPanel
+          isPreview={isMockMode}
+          loading={!isMockMode && liveGrp.loading}
+          error={!isMockMode ? liveGrp.error : null}
+          batchName={batch.name}
+          memberCount={grpMemberCount}
+          messages={batchGrpMsgs}
+          currentUserId={student.id}
+          currentRole="student"
+          onSend={async (txt, att) => {
+            if (isMockMode) {
+              sendGroupMessage(batch.id, "student", txt, att);
+              return;
+            }
+            const res = await v2Api.sendStudentGroupChat({
+              text: txt,
+              attachmentLabel: att,
+            });
+            if (res.message) {
+              setLiveGrp((p) => ({ ...p, messages: [...p.messages, res.message] }));
+            }
+          }}
+          onDelete={
+            !isMockMode && !masqueradeStudentId
+              ? async (msgId) => {
+                  await v2Api.deleteStudentGroupChat(msgId);
+                  setLiveGrp((p) => ({
+                    ...p,
+                    messages: p.messages.filter((m) => m.id !== msgId),
+                  }));
+                }
+              : undefined
+          }
+          readOnly={Boolean(masqueradeStudentId)}
+          backTo="/student"
+          backLabel="Back to Student Dashboard"
+          heightClassName="h-[calc(100dvh-14rem)] md:h-[calc(100vh-12rem)]"
+        />
+      </div>
+    );
+  }
+
   let lastDateLabel = "";
 
   return (
-    <div className="mx-auto flex h-[calc(100dvh-10.25rem)] md:h-[calc(100vh-8rem)] max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      {/* Pinned Standard Chat Header */}
-      <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 shrink-0">
-        <Link
-          to="/student"
-          aria-label="Back to Student Dashboard"
-          className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 shrink-0"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Link>
-        <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-semibold text-white shadow-sm">
-          {mentorInitials}
-          <span
-            title={isMentorOnline ? "Online" : formatLastSeen(mentor?.lastSeenAt)}
-            aria-label={isMentorOnline ? "Online" : "Offline"}
-            className={`absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-white ${
-              isMentorOnline ? "bg-emerald-500" : "bg-slate-300"
-            }`}
-          />
+    <div className="space-y-3">
+      {chatToggleBar}
+      <div className="mx-auto flex h-[calc(100dvh-14rem)] md:h-[calc(100vh-12rem)] max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        {/* Pinned Standard Chat Header */}
+        <div className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 shrink-0">
+          <Link
+            to="/student"
+            aria-label="Back to Student Dashboard"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-900 shrink-0"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-semibold text-white shadow-sm">
+            {mentorInitials}
+            <span
+              title={isMentorOnline ? "Online" : formatLastSeen(mentor?.lastSeenAt)}
+              aria-label={isMentorOnline ? "Online" : "Offline"}
+              className={`absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-white ${
+                isMentorOnline ? "bg-emerald-500" : "bg-slate-300"
+              }`}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-900">{mentorName}</p>
+            <p className="truncate text-[11px] flex items-center gap-1.5">
+              {isMentorOnline ? (
+                <span className="font-medium text-emerald-600">Online</span>
+              ) : (
+                <span className="text-slate-500">{formatLastSeen(mentor?.lastSeenAt)}</span>
+              )}
+              <span className="text-slate-300">·</span>
+              <span className="truncate text-slate-500">{batch.name}</span>
+            </p>
+          </div>
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-slate-900">{mentorName}</p>
-          <p className="truncate text-[11px] flex items-center gap-1.5">
-            {isMentorOnline ? (
-              <span className="font-medium text-emerald-600">Online</span>
-            ) : (
-              <span className="text-slate-500">{formatLastSeen(mentor?.lastSeenAt)}</span>
-            )}
-            <span className="text-slate-300">·</span>
-            <span className="truncate text-slate-500">{batch.name}</span>
-          </p>
-        </div>
-      </div>
 
       {/* Scrollable Message Feed */}
       <div className="flex-1 overflow-y-auto bg-slate-100/80 px-3 py-4 sm:px-5 space-y-2">
@@ -331,6 +470,7 @@ export const StudentMentorChatScreen: React.FC = () => {
           <Send className="h-4 w-4 -ml-0.5" />
         </button>
       </form>
+      </div>
     </div>
   );
 };

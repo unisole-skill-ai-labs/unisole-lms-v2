@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
+import { BatchGroupChatPanel } from "@/components/chat/BatchGroupChatPanel";
 import { useLmsStore } from "@/data/mockDb";
 import mockTelegramInboxRaw from "@/data/mockTelegramInbox.json";
 import type { TelegramInboxDataset, TelegramLearnerThread } from "@/types/telegramInbox";
@@ -93,13 +94,53 @@ function formatThreadTime(sentAtIso?: string, sentAt?: string): string {
 
 export const InboxScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, students, messages, persona, masqueradeMentorId } = useLmsStore();
+  const { batches, students, messages, groupMessages, sendGroupMessage, authUser, persona, masqueradeMentorId, isMockMode } = useLmsStore();
   const isAdmin = persona === "admin";
   const isReadOnlyMasquerade = Boolean(masqueradeMentorId);
+  const [inboxMode, setInboxMode] = useState<"direct" | "group">("direct");
+  const [liveGroup, setLiveGroup] = useState<{
+    loading: boolean;
+    error: string | null;
+    memberCount: number;
+    messages: any[];
+  }>({ loading: false, error: null, memberCount: 0, messages: [] });
   const [channelFilter, setChannelFilter] = useState<"all" | "mentor" | "admin">("all");
   const [readFilter, setReadFilter] = useState<"all" | "unread">("all");
   const [query, setQuery] = useState("");
   const batch = batches.find((b) => b.id === batchId);
+
+  useEffect(() => {
+    if (isAdmin || isMockMode || !batch?.id) return;
+    let cancelled = false;
+    const load = (showSpin: boolean) => {
+      if (showSpin) setLiveGroup((p) => ({ ...p, loading: true, error: null }));
+      v2Api
+        .getBatchGroupChat(batch.id)
+        .then((res) => {
+          if (cancelled) return;
+          setLiveGroup({
+            loading: false,
+            error: null,
+            memberCount: res.memberCount || 0,
+            messages: Array.isArray(res.messages) ? res.messages : [],
+          });
+        })
+        .catch((err: any) => {
+          if (cancelled) return;
+          setLiveGroup((p) => ({
+            ...p,
+            loading: false,
+            error: err?.message || "Failed to load group chat.",
+          }));
+        });
+    };
+    load(inboxMode === "group");
+    const timer = inboxMode === "group" ? window.setInterval(() => load(false), 10000) : undefined;
+    return () => {
+      cancelled = true;
+      if (timer) window.clearInterval(timer);
+    };
+  }, [isAdmin, isMockMode, batch?.id, inboxMode]);
 
   const visibleFilter = isAdmin ? channelFilter : "mentor";
 
@@ -196,20 +237,71 @@ export const InboxScreen: React.FC = () => {
         subtitle={
           isAdmin
             ? `${batch.name} · Subject doubts (Mentor) & Admin support`
+            : inboxMode === "group"
+            ? `${batch.name} · Shared room for mentor & all learners`
             : `${batch.name} · 1-to-1 learner doubts`
         }
         actions={
-          <Link
-            to={`/batches/${batch.id}/inbox/students`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 active:scale-[0.98] transition-all"
-          >
-            <Users className="h-3.5 w-3.5 text-slate-500" />
-            New Chat ({counts.all})
-          </Link>
+          inboxMode === "direct" ? (
+            <Link
+              to={`/batches/${batch.id}/inbox/students`}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 active:scale-[0.98] transition-all"
+            >
+              <Users className="h-3.5 w-3.5 text-slate-500" />
+              New Chat ({counts.all})
+            </Link>
+          ) : undefined
         }
       />
 
+      {/* Prominent Segmented Mode Toggle (Direct Chats vs Group Chat) */}
+      {!isAdmin && (
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-100/90 p-1.5 shadow-sm max-w-md">
+          <button
+            type="button"
+            onClick={() => setInboxMode("direct")}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all ${
+              inboxMode === "direct"
+                ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200/80"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <MessageSquare className="h-4 w-4" />
+            1-to-1 Chats
+            <span
+              className={`rounded-full px-2 py-0.5 font-mono text-[11px] ${
+                inboxMode === "direct" ? "bg-indigo-50 text-indigo-700" : "bg-slate-200/80 text-slate-600"
+              }`}
+            >
+              {counts.all}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setInboxMode("group")}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all ${
+              inboxMode === "group"
+                ? "bg-indigo-600 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            Group Chat
+            <span
+              className={`rounded-full px-2 py-0.5 font-mono text-[11px] ${
+                inboxMode === "group" ? "bg-white/20 text-white" : "bg-slate-200/80 text-slate-600"
+              }`}
+            >
+              {isMockMode
+                ? groupMessages.filter((m) => m.batchId === batch.id).length
+                : liveGroup.messages.length}
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* Search + Pill Filter Chips (matching Student Portal) */}
+      {inboxMode === "direct" && (
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 max-w-md">
           <Search className="pointer-events-none absolute left-3.5 top-2.5 h-4 w-4 text-slate-400" />
@@ -286,8 +378,57 @@ export const InboxScreen: React.FC = () => {
             })}
         </div>
       </div>
+      )}
 
-      {/* Messenger-style Thread List */}
+      {/* Inline Group Chat OR Messenger-style Thread List */}
+      {!isAdmin && inboxMode === "group" ? (
+        <BatchGroupChatPanel
+          fullWidth
+          isPreview={isMockMode}
+          loading={!isMockMode && liveGroup.loading}
+          error={!isMockMode ? liveGroup.error : null}
+          batchName={batch.name}
+          memberCount={
+            isMockMode
+              ? (batch.studentCount ?? students.filter((s) => s.batchId === batch.id).length) + 1
+              : liveGroup.memberCount || (batch.studentCount ?? 0) + 1
+          }
+          messages={
+            isMockMode
+              ? groupMessages.filter((m) => m.batchId === batch.id)
+              : liveGroup.messages
+          }
+          currentUserId={authUser?.id || "usr_4"}
+          currentRole="mentor"
+          canDeleteAll={!isMockMode && !isReadOnlyMasquerade}
+          onSend={async (txt, att) => {
+            if (isMockMode) {
+              sendGroupMessage(batch.id, "mentor", txt, att);
+              return;
+            }
+            const res = await v2Api.sendBatchGroupChat(batch.id, {
+              text: txt,
+              attachmentLabel: att,
+            });
+            if (res.message) {
+              setLiveGroup((p) => ({ ...p, messages: [...p.messages, res.message] }));
+            }
+          }}
+          onDelete={
+            !isMockMode && !isReadOnlyMasquerade
+              ? async (msgId) => {
+                  await v2Api.deleteBatchGroupChat(batch.id, msgId);
+                  setLiveGroup((p) => ({
+                    ...p,
+                    messages: p.messages.filter((m) => m.id !== msgId),
+                  }));
+                }
+              : undefined
+          }
+          readOnly={isReadOnlyMasquerade}
+          heightClassName="h-[calc(100dvh-16rem)] md:h-[calc(100vh-17rem)]"
+        />
+      ) : (
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
         {rows.length === 0 ? (
           <div className="p-10 text-center space-y-2">
@@ -382,6 +523,7 @@ export const InboxScreen: React.FC = () => {
           })
         )}
       </div>
+      )}
     </div>
   );
 };
@@ -651,9 +793,16 @@ export const StudentMessageScreen: React.FC = () => {
             {getInitials(student.name)}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-indigo-700">
-              {student.name}
-            </p>
+            <div className="flex items-center gap-2 min-w-0">
+              <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-indigo-700">
+                {student.name}
+              </p>
+              {!student.telegramVerified && (
+                <span className="inline-flex shrink-0 items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                  Not Linked
+                </span>
+              )}
+            </div>
             <p className="truncate text-[11px] text-slate-500">
               <span className="font-mono">{student.rollNumber}</span> · {batch.name}
             </p>
@@ -1198,5 +1347,102 @@ export const StudentMessageScreen: React.FC = () => {
         </div>
       )}
     </div>
+  );
+};
+
+export const BatchGroupChatScreen: React.FC = () => {
+  const { batchId } = useParams<{ batchId: string }>();
+  const { batches, students, groupMessages, sendGroupMessage, authUser, persona, masqueradeMentorId, isMockMode } =
+    useLmsStore();
+  const batch = batches.find((b) => b.id === batchId);
+  const isAdmin = persona === "admin";
+  const [liveState, setLiveState] = useState<{
+    loading: boolean;
+    error: string | null;
+    memberCount: number;
+    messages: any[];
+  }>({ loading: false, error: null, memberCount: 0, messages: [] });
+
+  useEffect(() => {
+    if (isMockMode || !batch?.id) return;
+    let cancelled = false;
+    const load = (showSpin: boolean) => {
+      if (showSpin) setLiveState((p) => ({ ...p, loading: true, error: null }));
+      v2Api
+        .getBatchGroupChat(batch.id)
+        .then((res) => {
+          if (cancelled) return;
+          setLiveState({
+            loading: false,
+            error: null,
+            memberCount: res.memberCount || 0,
+            messages: Array.isArray(res.messages) ? res.messages : [],
+          });
+        })
+        .catch((err: any) => {
+          if (cancelled) return;
+          setLiveState((p) => ({
+            ...p,
+            loading: false,
+            error: err?.message || "Failed to load group chat.",
+          }));
+        });
+    };
+    load(true);
+    const timer = window.setInterval(() => load(false), 10000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [isMockMode, batch?.id]);
+
+  if (!batch) return <BackLink to="/batches" label="Back to Batches" />;
+
+  const batchGrpMsgs = isMockMode
+    ? groupMessages.filter((m) => m.batchId === batch.id)
+    : liveState.messages;
+  const memberCount = isMockMode
+    ? (batch.studentCount ?? students.filter((s) => s.batchId === batch.id).length) + 1
+    : liveState.memberCount || (batch.studentCount ?? 0) + 1;
+
+  return (
+    <BatchGroupChatPanel
+      isPreview={isMockMode}
+      loading={!isMockMode && liveState.loading}
+      error={!isMockMode ? liveState.error : null}
+      batchName={batch.name}
+      memberCount={memberCount}
+      messages={batchGrpMsgs}
+      currentUserId={authUser?.id || (isAdmin ? "usr_admin" : "usr_4")}
+      currentRole="mentor"
+      canDeleteAll={!isMockMode && !masqueradeMentorId}
+      onSend={async (txt, att) => {
+        if (isMockMode) {
+          sendGroupMessage(batch.id, "mentor", txt, att);
+          return;
+        }
+        const res = await v2Api.sendBatchGroupChat(batch.id, {
+          text: txt,
+          attachmentLabel: att,
+        });
+        if (res.message) {
+          setLiveState((p) => ({ ...p, messages: [...p.messages, res.message] }));
+        }
+      }}
+      onDelete={
+        !isMockMode && !masqueradeMentorId
+          ? async (msgId) => {
+              await v2Api.deleteBatchGroupChat(batch.id, msgId);
+              setLiveState((p) => ({
+                ...p,
+                messages: p.messages.filter((m) => m.id !== msgId),
+              }));
+            }
+          : undefined
+      }
+      readOnly={isAdmin || Boolean(masqueradeMentorId)}
+      backTo={isAdmin ? `/batches/${batch.id}` : `/batches/${batch.id}/inbox`}
+      backLabel={isAdmin ? `Back to ${batch.name}` : "Back to Inbox"}
+    />
   );
 };

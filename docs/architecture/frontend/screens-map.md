@@ -67,7 +67,7 @@ flowchart LR
 
 ### Batches & Batch Operations Branch (38)
 - Batches Screen *(clean cards without schedule/timing clutter)*
-- Batch Info Screen *(inline Edit Name & Edit Capacity 1–200 in header; batch ID & schedule removed from subtitle)*
+- Batch Info Screen *(inline Edit Name & Edit Capacity 1–200 in header; batch ID & schedule removed from subtitle; Admin-only read-only Group Chat card)*
 - Batch Performance Screen
 - Add Batch Screen *(supports configurable capacity 1–200, default 45)*
 - Remove Batch Screen
@@ -96,7 +96,7 @@ flowchart LR
 - Daily Logs List Screen
 - Daily Log Entry Review Screen
 - Log Entry Revision Note Screen
-- Inbox Screen *(2-channel visibility: Admin sees Mentor Doubts + Admin Support; Mentor sees only Mentor Doubts)*
+- Inbox Screen *(Mentor: prominent `1-to-1 Chats | Group Chat` toggle with inline Batch Group Chat; Admin: Central Messaging System redirect)*
 - Students List Screen
 - Student Message Screen *(Mentor: editable Mentor Chat + read-only Telegram / Admin tab showing Bot, Admin & deduplicated broadcasts; Admin: Central Messaging System redirect)*
 - Broadcasts Screen
@@ -121,7 +121,7 @@ flowchart LR
 - Student Log Entry Details Screen
 - Student Performance & Attendance Screen
 - Student Attendance History Screen
-- Student Mentor Chat Screen
+- Student Mentor Chat Screen *(nav label `Chat`; prominent `Mentor Chat | Group Chat` toggle; 5-min own-message delete in Group Chat)*
 - Student Announcements List Screen
 - Announcement Details Screen
 - Student Profile & Settings Screen
