@@ -1,0 +1,462 @@
+[
+  {
+    "id": "sch_ba_tourism",
+    "batchId": "batch_ba_tourism",
+    "batchCode": "BA-T",
+    "batchName": "BA – Tourism, Fitness, Water, Forests & Weather",
+    "program": "BA",
+    "mentorId": "mentor_aania",
+    "mentorName": "Aania Sangwan",
+    "studentCount": 60,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "17:00",
+    "endTime": "18:00",
+    "status": "confirmed",
+    "note": "Regular Mon–Fri evening cohort",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_ba_t_1",
+        "timestamp": "2027-01-01T10:30:00Z",
+        "actor": "Admin",
+        "summary": "Confirmed Mon–Fri 5:00–6:00 PM IST"
+      }
+    ],
+    "updatedAt": "2027-01-01T10:30:00Z"
+  },
+  {
+    "id": "sch_ba_agri_b2",
+    "batchId": "batch_ba_agri_b2",
+    "batchCode": "BA-A2",
+    "batchName": "BA – Agriculture & Rural Livelihoods (Batch 2)",
+    "program": "BA",
+    "mentorId": "mentor_priya",
+    "mentorName": "Priya Sharma",
+    "studentCount": 59,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "18:00",
+    "endTime": "19:00",
+    "status": "confirmed",
+    "note": "Evening cohort",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_ba_a2_1",
+        "timestamp": "2026-12-31T08:00:00Z",
+        "actor": "Priya Sharma",
+        "summary": "Confirmed Mon–Fri 6:00–7:00 PM IST"
+      }
+    ],
+    "updatedAt": "2026-12-31T08:00:00Z"
+  },
+  {
+    "id": "sch_ba_climate_b1",
+    "batchId": "batch_ba_climate_b1",
+    "batchCode": "BA-A1",
+    "batchName": "BA – Climate Change & Agriculture (Batch 1)",
+    "program": "BA",
+    "mentorId": "mentor_priya",
+    "mentorName": "Priya Sharma",
+    "studentCount": 57,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "09:00",
+    "endTime": "10:00",
+    "status": "rescheduled",
+    "previousTimeLabel": "8:00–9:00 AM",
+    "note": "Moved 8 AM → 9 AM for student commute",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_ba_a1_2",
+        "timestamp": "2027-01-02T04:15:00Z",
+        "actor": "Admin",
+        "summary": "Rescheduled series: 8:00–9:00 AM → 9:00–10:00 AM (student commute)"
+      },
+      {
+        "id": "h_ba_a1_1",
+        "timestamp": "2026-12-28T06:00:00Z",
+        "actor": "Admin",
+        "summary": "Imported initial slot from /batches"
+      }
+    ],
+    "updatedAt": "2027-01-02T04:15:00Z"
+  },
+  {
+    "id": "sch_bcom_market",
+    "batchId": "batch_bcom_market",
+    "batchCode": "BCom-M",
+    "batchName": "B.Com – Market Research & MSME Growth",
+    "program": "B.Com",
+    "mentorId": "mentor_ajay",
+    "mentorName": "Ajay Mokta",
+    "studentCount": 36,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "18:00",
+    "endTime": "19:00",
+    "status": "confirmed",
+    "note": "Same mentor overlap detected with BCA GenAI B3 at 6:00 PM IST",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bcom_m_1",
+        "timestamp": "2027-01-02T05:00:00Z",
+        "actor": "System",
+        "summary": "Overlap detected: Ajay Mokta also assigned BCA-G3 at 6:00 PM IST"
+      }
+    ],
+    "updatedAt": "2027-01-02T05:00:00Z"
+  },
+  {
+    "id": "sch_bcom_finance",
+    "batchId": "batch_bcom_finance",
+    "batchCode": "BCom-F",
+    "batchName": "B.Com – Financial Analysis & Business Planning",
+    "program": "B.Com",
+    "mentorId": "mentor_ajay",
+    "mentorName": "Ajay Mokta",
+    "studentCount": 41,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "16:00",
+    "endTime": "17:00",
+    "status": "confirmed",
+    "note": "Regular afternoon slot",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bcom_f_1",
+        "timestamp": "2026-12-30T11:00:00Z",
+        "actor": "Admin",
+        "summary": "Confirmed Mon–Fri 4:00–5:00 PM IST"
+      }
+    ],
+    "updatedAt": "2026-12-30T11:00:00Z"
+  },
+  {
+    "id": "sch_bcom_startup",
+    "batchId": "batch_bcom_startup",
+    "batchCode": "BCom-E",
+    "batchName": "B.Com – Entrepreneurship & Startup Development",
+    "program": "B.Com",
+    "mentorId": "mentor_ajay",
+    "mentorName": "Ajay Mokta",
+    "studentCount": 54,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "09:00",
+    "endTime": "10:00",
+    "status": "tbd",
+    "note": "Exact morning timing not confirmed yet",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bcom_e_1",
+        "timestamp": "2027-01-01T09:00:00Z",
+        "actor": "Admin",
+        "summary": "Marked Timing TBD awaiting mentor confirmation"
+      }
+    ],
+    "updatedAt": "2027-01-01T09:00:00Z"
+  },
+  {
+    "id": "sch_bsc_med",
+    "batchId": "batch_bsc_med",
+    "batchCode": "BSc-Bio",
+    "batchName": "B.Sc. Medical – Crop Disease & Pest Detection",
+    "program": "B.Sc",
+    "mentorId": "mentor_piyush",
+    "mentorName": "Piyush Sharma",
+    "studentCount": 50,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "09:00",
+    "endTime": "10:00",
+    "status": "confirmed",
+    "note": "Morning cohort",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bsc_bio_1",
+        "timestamp": "2026-12-29T07:30:00Z",
+        "actor": "Piyush Sharma",
+        "summary": "Confirmed Mon–Fri 9:00–10:00 AM IST"
+      }
+    ],
+    "updatedAt": "2026-12-29T07:30:00Z"
+  },
+  {
+    "id": "sch_bsc_chem",
+    "batchId": "batch_bsc_chem",
+    "batchCode": "BSc-Ch",
+    "batchName": "B.Sc. Chemistry",
+    "program": "B.Sc",
+    "mentorId": "mentor_rajesh",
+    "mentorName": "S. Rajesh Kumar Patro",
+    "studentCount": 32,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "09:00",
+    "endTime": "10:00",
+    "status": "cancelled",
+    "note": "Wed session cancelled — college lab practical",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [
+      {
+        "id": "ex_bsc_ch_1",
+        "date": "2027-01-06",
+        "dayIndex": 2,
+        "status": "cancelled",
+        "reason": "College lab practical"
+      }
+    ],
+    "history": [
+      {
+        "id": "h_bsc_ch_2",
+        "timestamp": "2027-01-02T03:00:00Z",
+        "actor": "S. Rajesh Kumar Patro",
+        "summary": "Cancelled Wed 06 Jan class (College lab practical)"
+      },
+      {
+        "id": "h_bsc_ch_1",
+        "timestamp": "2026-12-29T06:00:00Z",
+        "actor": "Admin",
+        "summary": "Confirmed Mon–Fri 9:00–10:00 AM IST"
+      }
+    ],
+    "updatedAt": "2027-01-02T03:00:00Z"
+  },
+  {
+    "id": "sch_bsc_phys",
+    "batchId": "batch_bsc_phys",
+    "batchCode": "BSc-Ph",
+    "batchName": "B.Sc. Physics",
+    "program": "B.Sc",
+    "mentorId": "mentor_yash",
+    "mentorName": "Yash Upadhyay",
+    "studentCount": 43,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "17:00",
+    "endTime": "18:00",
+    "status": "confirmed",
+    "note": "Regular evening session",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bsc_ph_1",
+        "timestamp": "2026-12-30T10:00:00Z",
+        "actor": "Yash Upadhyay",
+        "summary": "Confirmed Mon–Fri 5:00–6:00 PM IST"
+      }
+    ],
+    "updatedAt": "2026-12-30T10:00:00Z"
+  },
+  {
+    "id": "sch_bsc_math_b2",
+    "batchId": "batch_bsc_math_b2",
+    "batchCode": "BSc-M2",
+    "batchName": "B.Sc. Mathematics (Batch 2 – Multi-College)",
+    "program": "B.Sc",
+    "mentorId": "mentor_raj",
+    "mentorName": "Raj Ranjan",
+    "studentCount": 32,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "17:00",
+    "endTime": "18:00",
+    "status": "tbd",
+    "note": "Awaiting multi-college timetable confirmation",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bsc_m2_1",
+        "timestamp": "2027-01-01T12:00:00Z",
+        "actor": "Admin",
+        "summary": "Marked Timing TBD — awaiting multi-college slot lock"
+      }
+    ],
+    "updatedAt": "2027-01-01T12:00:00Z"
+  },
+  {
+    "id": "sch_bsc_math_b1",
+    "batchId": "batch_bsc_math_b1",
+    "batchCode": "BSc-M1",
+    "batchName": "B.Sc. Mathematics (Batch 1 – Dharamshala)",
+    "program": "B.Sc",
+    "mentorId": "mentor_raj",
+    "mentorName": "Raj Ranjan",
+    "studentCount": 57,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "09:00",
+    "endTime": "10:00",
+    "status": "confirmed",
+    "note": "Dharamshala cohort",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bsc_m1_1",
+        "timestamp": "2026-12-28T09:00:00Z",
+        "actor": "Raj Ranjan",
+        "summary": "Confirmed Mon–Fri 9:00–10:00 AM IST"
+      }
+    ],
+    "updatedAt": "2026-12-28T09:00:00Z"
+  },
+  {
+    "id": "sch_bca_de",
+    "batchId": "batch_bca_de",
+    "batchCode": "BCA-DE",
+    "batchName": "BCA – Data Engineering, Web Dev & CV",
+    "program": "BCA",
+    "mentorId": "mentor_sargam",
+    "mentorName": "Sargam",
+    "studentCount": 33,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "18:00",
+    "endTime": "19:00",
+    "status": "confirmed",
+    "note": "Regular Mon–Fri evening session",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bca_de_1",
+        "timestamp": "2026-12-30T13:00:00Z",
+        "actor": "Sargam",
+        "summary": "Confirmed Mon–Fri 6:00–7:00 PM IST"
+      }
+    ],
+    "updatedAt": "2026-12-30T13:00:00Z"
+  },
+  {
+    "id": "sch_bca_ml",
+    "batchId": "batch_bca_ml",
+    "batchCode": "BCA-ML",
+    "batchName": "BCA – Machine Learning",
+    "program": "BCA",
+    "mentorId": "mentor_kunz",
+    "mentorName": "Kunz Sharma",
+    "studentCount": 35,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "20:00",
+    "endTime": "21:00",
+    "status": "rescheduled",
+    "previousTimeLabel": "7:00–8:00 PM",
+    "note": "Shifted 7 PM → 8 PM based on student poll",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bca_ml_2",
+        "timestamp": "2027-01-01T14:20:00Z",
+        "actor": "Kunz Sharma",
+        "summary": "Moved slot: 7:00–8:00 PM → 8:00–9:00 PM (student poll)"
+      },
+      {
+        "id": "h_bca_ml_1",
+        "timestamp": "2026-12-27T10:00:00Z",
+        "actor": "Admin",
+        "summary": "Initial schedule created"
+      }
+    ],
+    "updatedAt": "2027-01-01T14:20:00Z"
+  },
+  {
+    "id": "sch_bca_genai_b3",
+    "batchId": "batch_bca_genai_b3",
+    "batchCode": "BCA-G3",
+    "batchName": "BCA – GenAI + Agentic AI (Batch 3)",
+    "program": "BCA",
+    "mentorId": "mentor_ajay",
+    "mentorName": "Ajay Mokta",
+    "studentCount": 57,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "18:00",
+    "endTime": "19:00",
+    "status": "confirmed",
+    "note": "Same mentor overlap detected with B.Com Market Research at 6:00 PM IST",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bca_g3_1",
+        "timestamp": "2027-01-02T05:00:00Z",
+        "actor": "System",
+        "summary": "Overlap detected: Ajay Mokta also assigned BCom-M at 6:00 PM IST"
+      }
+    ],
+    "updatedAt": "2027-01-02T05:00:00Z"
+  },
+  {
+    "id": "sch_bca_genai_b2",
+    "batchId": "batch_bca_genai_b2",
+    "batchCode": "BCA-G2",
+    "batchName": "BCA – GenAI + Agentic AI (Batch 2)",
+    "program": "BCA",
+    "mentorId": "mentor_muskan",
+    "mentorName": "Muskan",
+    "studentCount": 51,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "18:00",
+    "endTime": "19:00",
+    "status": "confirmed",
+    "note": "Regular evening cohort",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bca_g2_1",
+        "timestamp": "2026-12-30T15:00:00Z",
+        "actor": "Muskan",
+        "summary": "Confirmed Mon–Fri 6:00–7:00 PM IST"
+      }
+    ],
+    "updatedAt": "2026-12-30T15:00:00Z"
+  },
+  {
+    "id": "sch_bca_genai_b1",
+    "batchId": "batch_bca_genai_b1",
+    "batchCode": "BCA-G1",
+    "batchName": "BCA – GenAI + Agentic AI (Batch 1)",
+    "program": "BCA",
+    "mentorId": "mentor_nitish",
+    "mentorName": "Nitish",
+    "studentCount": 51,
+    "capacity": 60,
+    "days": [0, 1, 2, 3, 4],
+    "startTime": "18:00",
+    "endTime": "19:00",
+    "status": "tbd",
+    "note": "Awaiting final slot confirmation from mentor",
+    "meetingHookStatus": "not_linked",
+    "exceptions": [],
+    "history": [
+      {
+        "id": "h_bca_g1_1",
+        "timestamp": "2027-01-01T11:00:00Z",
+        "actor": "Admin",
+        "summary": "Marked Timing TBD until mentor confirms"
+      }
+    ],
+    "updatedAt": "2027-01-01T11:00:00Z"
+  }
+]
