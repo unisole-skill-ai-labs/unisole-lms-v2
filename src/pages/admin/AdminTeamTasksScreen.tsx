@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   GripVertical,
+  Loader2,
   MessageCircle,
   Plus,
   RotateCcw,
@@ -183,6 +184,12 @@ const TaskRow: React.FC<TaskRowProps> = ({
                 Voice {formatDuration(task.audio.durationSec)}
               </span>
             )}
+            {task.audio?.transcriptStatus === "processing" && (
+              <span className="inline-flex items-center gap-1 rounded bg-violet-50 border border-violet-200 px-1.5 py-0.5 font-semibold text-violet-700">
+                <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                AI transcribing…
+              </span>
+            )}
             {task.updates.length > 0 && (
               <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700">
                 {task.updates.length} {task.updates.length === 1 ? "update" : "updates"}
@@ -279,8 +286,19 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
   const [updateClip, setUpdateClip] = useState<RecordedClip | null>(null);
   const [aiPreview, setAiPreview] = useState<AiBreakdownSuggestion | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [fieldsDirty, setFieldsDirty] = useState(false);
+  const [showTranscript, setShowTranscript] = useState(false);
+
+  // Sync updated AI-generated title/note when background transcription completes while modal is open
+  useEffect(() => {
+    if (fieldsDirty) return;
+    setTitle(task.title);
+    setNote(task.note || "");
+  }, [task.title, task.note, fieldsDirty]);
 
   const handleRunAiBreakdown = async () => {
+    setAiError(null);
     if (!useLiveApi) {
       setAiPreview(mockAiBreakdown(task));
       return;
@@ -289,8 +307,12 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
     try {
       const sug = await teamTasksApi.aiBreakdown(task.id);
       setAiPreview(sug);
-    } catch {
-      setAiPreview(mockAiBreakdown(task));
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : "AI Break Down failed. Please try again."
+      );
     } finally {
       setAiLoading(false);
     }
@@ -360,11 +382,40 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
         {/* Scrollable Body */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
           {task.audio && (
-            <div className="space-y-1">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                Voice Note
-              </span>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  Voice Note
+                </span>
+                {task.audio.transcript && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTranscript((v) => !v)}
+                    className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800"
+                  >
+                    {showTranscript ? "Hide transcript" : "View transcript"}
+                  </button>
+                )}
+              </div>
               <AudioNotePlayer audio={task.audio} />
+              {task.audio.transcriptStatus === "processing" && (
+                <div className="flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-[11px] font-medium text-violet-800">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-violet-600" />
+                  <span>
+                    AI is transcribing this voice note and drafting the title &amp; note…
+                  </span>
+                </div>
+              )}
+              {task.audio.transcriptStatus === "failed" && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">
+                  Could not auto-transcribe this audio note. You can still edit the title and note manually.
+                </p>
+              )}
+              {showTranscript && task.audio.transcript && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-700 whitespace-pre-wrap">
+                  {task.audio.transcript}
+                </div>
+              )}
             </div>
           )}
 
@@ -375,7 +426,10 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
               <input
                 type="text"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setFieldsDirty(true);
+                  setTitle(e.target.value);
+                }}
                 className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-900 focus:border-indigo-400 focus:outline-none"
               />
             </label>
@@ -383,11 +437,14 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
             <label className="block space-y-1">
               <span className="text-[11px] font-semibold text-slate-600">Note</span>
               <textarea
-                rows={2}
+                rows={3}
                 value={note}
-                onChange={(e) => setNote(e.target.value)}
+                onChange={(e) => {
+                  setFieldsDirty(true);
+                  setNote(e.target.value);
+                }}
                 placeholder="Context, instructions, or link"
-                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none resize-none"
+                className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none resize-y"
               />
             </label>
 
@@ -430,12 +487,22 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
                 type="button"
                 onClick={() => void handleRunAiBreakdown()}
                 disabled={aiLoading}
-                className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-60"
+                className="inline-flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-700 hover:bg-violet-100 disabled:opacity-60"
               >
-                <Sparkles className="h-3 w-3" />
-                {aiLoading ? "Thinking..." : "AI Break Down"}
+                {aiLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                {aiLoading ? "Analyzing task..." : "AI Break Down"}
               </button>
             </div>
+
+            {aiError && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700">
+                {aiError}
+              </div>
+            )}
 
             {aiPreview && (
               <div className="rounded-lg border border-violet-200 bg-violet-50/70 p-2.5 space-y-1.5">
@@ -715,6 +782,9 @@ export const AdminTeamTasksScreen: React.FC = () => {
   );
   const [newClip, setNewClip] = useState<RecordedClip | null>(null);
   const [creatorError, setCreatorError] = useState(false);
+  const [createSubmitting, setCreateSubmitting] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [infoToast, setInfoToast] = useState<string | null>(null);
 
   // Add person state
   const [addingPerson, setAddingPerson] = useState(false);
@@ -848,8 +918,39 @@ export const AdminTeamTasksScreen: React.FC = () => {
     setCreatorError(false);
   };
 
+  useEffect(() => {
+    if (!infoToast) return;
+    const t = window.setTimeout(() => setInfoToast(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [infoToast]);
+
+  // Auto-poll ONLY while at least one voice task is actively being transcribed by AI
+  const hasProcessingAudio = useMemo(
+    () => state.tasks.some((t) => t.audio?.transcriptStatus === "processing"),
+    [state.tasks]
+  );
+
+  useEffect(() => {
+    if (!useLiveApi || !hasProcessingAudio) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      void teamTasksApi
+        .fetchBoard()
+        .then((remote) => {
+          setState((prev) => ({
+            ...prev,
+            members: remote.members,
+            tasks: remote.tasks,
+          }));
+        })
+        .catch(() => {});
+    }, 3500);
+    return () => window.clearInterval(interval);
+  }, [useLiveApi, hasProcessingAudio]);
+
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (createSubmitting) return;
     if (!newCreatorId) {
       setCreatorError(true);
       return;
@@ -859,8 +960,11 @@ export const AdminTeamTasksScreen: React.FC = () => {
 
     const assigneeId = newAssigneeId || null;
     const now = new Date().toISOString();
+    const hadClip = Boolean(newClip);
+    setCreateError(null);
 
     if (useLiveApi) {
+      setCreateSubmitting(true);
       try {
         let audioBase64: string | undefined;
         if (newClip) audioBase64 = await blobToBase64(newClip.blob);
@@ -880,11 +984,17 @@ export const AdminTeamTasksScreen: React.FC = () => {
           tasks: [...prev.tasks, created],
         }));
       } catch (err) {
-        setSyncError(err instanceof Error ? err.message : "Failed to create task.");
+        setCreateError(err instanceof Error ? err.message : "Failed to create task. Please try again.");
+        setCreateSubmitting(false);
         return;
+      } finally {
+        setCreateSubmitting(false);
       }
       resetCreateForm();
       setCreateOpen(false);
+      if (hadClip) {
+        setInfoToast("Task saved — AI is transcribing your voice note in the background.");
+      }
       if (!assigneeId) setActiveTab("unassigned");
       else {
         setActiveTab("people");
@@ -1795,25 +1905,48 @@ export const AdminTeamTasksScreen: React.FC = () => {
                   Please select who created this task.
                 </p>
               )}
+
+              {createError && (
+                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-medium text-rose-700">
+                  {createError}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50 px-4 py-2.5">
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
-                className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70"
+                disabled={createSubmitting}
+                onClick={() => {
+                  setCreateError(null);
+                  setCreateOpen(false);
+                }}
+                className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70 disabled:opacity-40"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={!newTitle.trim() && !newClip}
-                className="rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                disabled={createSubmitting || (!newTitle.trim() && !newClip)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
               >
-                Save Task
+                {createSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {createSubmitting
+                  ? newClip
+                    ? "Uploading voice..."
+                    : "Saving..."
+                  : "Save Task"}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Info Toast */}
+      {infoToast && (
+        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 flex items-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-xs text-white shadow-lg">
+          <Sparkles className="h-3.5 w-3.5 text-violet-400 shrink-0" />
+          <span>{infoToast}</span>
         </div>
       )}
 
