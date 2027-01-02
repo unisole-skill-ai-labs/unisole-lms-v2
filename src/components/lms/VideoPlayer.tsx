@@ -6,6 +6,7 @@ import {
   RotateCcw,
   RotateCw,
 } from "lucide-react";
+import { API_BASE } from "@/lib/v2Api";
 
 const SPEED_KEY = "unisole_video_speed_v2";
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
@@ -75,6 +76,12 @@ export const VideoPlayer: React.FC<{ url: string; title: string }> = ({ url, tit
   const vimeoId = getVimeoId(url);
   const driveId = getGoogleDriveFileId(url);
   const direct = isDirectVideo(url);
+  const nativeVideoSrc = driveId
+    ? `${API_BASE}/api/google-workspace/stream/${driveId}`
+    : direct
+    ? url
+    : null;
+  const hasNativeControls = Boolean(nativeVideoSrc);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -186,28 +193,22 @@ export const VideoPlayer: React.FC<{ url: string; title: string }> = ({ url, tit
             allowFullScreen
             className="h-full w-full"
           />
-        ) : driveId ? (
-          <iframe
-            src={`https://drive.google.com/file/d/${driveId}/preview`}
-            title={title}
-            allow="autoplay; fullscreen"
-            allowFullScreen
-            className="h-full w-full"
-          />
-        ) : (
+        ) : nativeVideoSrc ? (
           <video
             ref={videoRef}
-            src={url}
+            src={nativeVideoSrc}
             controls
+            controlsList="nodownload"
             playsInline
+            preload="metadata"
             className="h-full w-full object-contain"
           />
-        )}
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900 px-4 py-2.5 text-xs text-slate-200">
         <div className="flex items-center gap-1.5">
-          {direct && (
+          {hasNativeControls && (
             <>
               <button
                 type="button"
@@ -245,7 +246,7 @@ export const VideoPlayer: React.FC<{ url: string; title: string }> = ({ url, tit
               </div>
             </>
           )}
-          {!direct && (
+          {!hasNativeControls && (
             <span className="text-[11px] text-slate-400 truncate max-w-[200px] sm:max-w-none">
               {title}
             </span>
@@ -253,17 +254,6 @@ export const VideoPlayer: React.FC<{ url: string; title: string }> = ({ url, tit
         </div>
 
         <div className="flex items-center gap-2">
-          {driveId && (
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
-            >
-              <ExternalLink className="h-3.5 w-3.5" />
-              Open in Drive
-            </a>
-          )}
           <button
             type="button"
             onClick={() => void toggleFullscreen()}

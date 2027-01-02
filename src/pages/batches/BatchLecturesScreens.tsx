@@ -559,7 +559,7 @@ export const LectureDetailsScreen: React.FC = () => {
                 Join Live Class
               </a>
             )}
-            {lecture.videoUrl && (
+            {lecture.videoUrl && !/drive\.google\.com/i.test(lecture.videoUrl) && (
               <a
                 href={lecture.videoUrl}
                 target="_blank"
@@ -611,18 +611,10 @@ export const LectureDetailsScreen: React.FC = () => {
             <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
               <div className="text-slate-500">Recording</div>
               <div className="mt-1 font-semibold text-slate-900">
-                {meetMetaState?.recordingState || "Not synced yet"}
+                {meetMetaState?.recordingState === "FILE_GENERATED"
+                  ? "Ready in player"
+                  : meetMetaState?.recordingState || "Not synced yet"}
               </div>
-              {meetMetaState?.recordingUrl && (
-                <a
-                  href={meetMetaState.recordingUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-1 inline-flex items-center gap-1 text-indigo-600 hover:underline"
-                >
-                  <ExternalLink className="h-3 w-3" /> Open Recording
-                </a>
-              )}
             </div>
             <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
               <div className="text-slate-500">Transcript (Google Docs)</div>
