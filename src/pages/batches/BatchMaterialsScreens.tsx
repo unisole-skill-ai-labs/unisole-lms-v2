@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, ExternalLink, FileText, Upload } from "lucide-react";
+import { ChevronDown, ChevronUp, ExternalLink, FileText, Loader2, Trash2, Upload } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { ResourcePreviewer } from "@/components/lms/ResourcePreviewer";
@@ -25,10 +25,29 @@ function formatBytes(bytes: number): string {
 
 export const StudyMaterialListScreen: React.FC = () => {
   const { batchId } = useParams<{ batchId: string }>();
-  const { batches, materials } = useLmsStore();
+  const { batches, materials, deleteStudyMaterial } = useLmsStore();
   const [typeFilter, setTypeFilter] = useState<"all" | StudyMaterial["type"]>("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const batch = batches.find((b) => b.id === batchId);
+
+  const handleDelete = async (mat: StudyMaterial) => {
+    if (!batch) return;
+    if (!window.confirm(`Delete "${mat.title}"? This will remove it for all students in this batch.`)) {
+      return;
+    }
+    setDeletingId(mat.id);
+    setDeleteError("");
+    try {
+      await deleteStudyMaterial(batch.id, mat.id);
+      if (expandedId === mat.id) setExpandedId(null);
+    } catch (err: any) {
+      setDeleteError(err?.message || "Failed to delete study material.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const allBatchMaterials = useMemo(
     () => materials.filter((m) => m.batchId === batchId),
@@ -98,6 +117,11 @@ export const StudyMaterialListScreen: React.FC = () => {
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm divide-y divide-slate-100">
+        {deleteError && (
+          <div className="bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700 border-b border-rose-200">
+            {deleteError}
+          </div>
+        )}
         {list.length === 0 ? (
           <div className="p-10 text-center space-y-2">
             <FileText className="mx-auto h-8 w-8 text-slate-300" />
@@ -154,6 +178,21 @@ export const StudyMaterialListScreen: React.FC = () => {
                         </a>
                       ))}
                     <StatusBadge label={mat.type} tone="info" />
+                    <button
+                      type="button"
+                      disabled={deletingId === mat.id}
+                      onClick={() => void handleDelete(mat)}
+                      aria-label={`Delete ${mat.title}`}
+                      title="Delete study material"
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-60"
+                    >
+                      {deletingId === mat.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      Delete
+                    </button>
                     {hasDetails && (
                       <button
                         type="button"
@@ -306,35 +345,21 @@ export const UploadStudyMaterialScreen: React.FC = () => {
             className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
           />
         </div>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="mat-type" className="block text-xs font-semibold text-slate-700">
-              Format
-            </label>
-            <select
-              id="mat-type"
-              value={type}
-              onChange={(e) => setType(e.target.value as StudyMaterial["type"])}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm"
-            >
-              <option value="PDF">PDF</option>
-              <option value="Slides">Slides</option>
-              <option value="Code">Code</option>
-              <option value="Video">Video</option>
-            </select>
-          </div>
-          <div>
-            <label htmlFor="mat-size" className="block text-xs font-semibold text-slate-700">
-              Size / Duration
-            </label>
-            <input
-              id="mat-size"
-              type="text"
-              value={sizeLabel}
-              onChange={(e) => setSizeLabel(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm"
-            />
-          </div>
+        <div>
+          <label htmlFor="mat-type" className="block text-xs font-semibold text-slate-700">
+            Format
+          </label>
+          <select
+            id="mat-type"
+            value={type}
+            onChange={(e) => setType(e.target.value as StudyMaterial["type"])}
+            className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm"
+          >
+            <option value="PDF">PDF</option>
+            <option value="Slides">Slides</option>
+            <option value="Code">Code</option>
+            <option value="Video">Video</option>
+          </select>
         </div>
         <div>
           <label htmlFor="mat-url" className="block text-xs font-semibold text-slate-700">
