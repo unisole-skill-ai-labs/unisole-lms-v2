@@ -28,6 +28,8 @@ import {
   TopPagesCard,
   formatDuration,
 } from "@/components/analytics/AnalyticsCharts";
+import { ObservabilityPanel } from "@/components/analytics/ObservabilityPanel";
+import { ActivityTimelinePanel } from "@/components/analytics/ActivityTimelinePanel";
 import { useLmsStore } from "@/data/mockDb";
 import {
   API_BASE,
@@ -38,7 +40,7 @@ import {
   type AnalyticsUserTimelineResponse,
 } from "@/lib/v2Api";
 
-type ViewTab = "overview" | "students" | "mentors";
+type ViewTab = "overview" | "students" | "mentors" | "observability" | "activity";
 type EventFilterPill = "all" | "auth" | "learning" | "click" | "communication" | "navigation";
 
 function formatRelative(iso: string | null | undefined): string {
@@ -256,13 +258,21 @@ function formatFetchedTime(date: Date | null): string {
 
 const AUTO_REFRESH_INTERVAL_MS = 5 * 60 * 1000;
 
-export const AdminAnalyticsScreen: React.FC = () => {
+export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
+  initialTab = "overview",
+}) => {
   const { isMockMode, batches } = useLmsStore();
   const [days, setDays] = useState<number>(14);
   const [batchId, setBatchId] = useState<string>("");
-  const [tab, setTab] = useState<ViewTab>("overview");
+  const [tab, setTab] = useState<ViewTab>(initialTab);
+  const [activityUserId, setActivityUserId] = useState<string>("");
+  const [activitySessionId, setActivitySessionId] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState<string>("");
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   const [overview, setOverview] = useState<AnalyticsOverviewResponse | null>(
     isMockMode ? MOCK_OVERVIEW : null
@@ -767,18 +777,26 @@ export const AdminAnalyticsScreen: React.FC = () => {
           )}
         </div>
 
-        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
           {([
             { id: "overview", label: "Overview" },
             { id: "students", label: "Students" },
             { id: "mentors", label: "Mentors" },
+            { id: "observability", label: "Errors & API (Rollbar)" },
+            { id: "activity", label: "Activity" },
           ] as const).map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`rounded-md px-3.5 py-1 text-xs font-semibold transition-colors ${
-                tab === t.id ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-700"
+              className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+                tab === t.id
+                  ? t.id === "observability"
+                    ? "bg-rose-600 text-white shadow-sm"
+                    : t.id === "activity"
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-500 hover:text-slate-700"
               }`}
             >
               {t.label}
@@ -787,6 +805,27 @@ export const AdminAnalyticsScreen: React.FC = () => {
         </div>
       </div>
 
+      {tab === "observability" && (
+        <ObservabilityPanel
+          isMockMode={isMockMode}
+          onOpenUserActivity={(uid, sid) => {
+            setActivityUserId(uid);
+            setActivitySessionId(sid || null);
+            setTab("activity");
+          }}
+        />
+      )}
+
+      {tab === "activity" && (
+        <ActivityTimelinePanel
+          isMockMode={isMockMode}
+          initialUserId={activityUserId}
+          initialSessionId={activitySessionId}
+        />
+      )}
+
+      {tab !== "observability" && tab !== "activity" && (
+        <>
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
           {error}
@@ -1094,6 +1133,8 @@ export const AdminAnalyticsScreen: React.FC = () => {
             </table>
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* Individual User Activity Timeline Drawer */}

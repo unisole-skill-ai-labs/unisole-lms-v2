@@ -26,6 +26,7 @@ import { AdminTelegramInboxScreen } from "@/pages/admin/AdminTelegramInboxScreen
 import { AdminGoogleWorkspaceScreen } from "@/pages/admin/AdminGoogleWorkspaceScreen";
 import { AdminTeamTasksScreen } from "@/pages/admin/AdminTeamTasksScreen";
 import { installAnalyticsListeners, trackPageView } from "@/lib/analytics";
+import { installGlobalErrorListeners } from "@/lib/telemetry";
 import { ChangePasswordScreen } from "@/pages/profile/ChangePasswordScreen";
 import {
   AddMentorScreen,
@@ -357,6 +358,22 @@ const AppRoutes: React.FC = () => {
           }
         />
         <Route
+          path="/admin/analytics/observability"
+          element={
+            <RoleRoute allowed={["admin"]}>
+              <AdminAnalyticsScreen initialTab="observability" />
+            </RoleRoute>
+          }
+        />
+        <Route
+          path="/admin/analytics/activity"
+          element={
+            <RoleRoute allowed={["admin"]}>
+              <AdminAnalyticsScreen initialTab="activity" />
+            </RoleRoute>
+          }
+        />
+        <Route
           path="/admin/forms"
           element={
             <RoleRoute allowed={["admin"]}>
@@ -488,6 +505,7 @@ const AnalyticsTracker: React.FC = () => {
   const location = useLocation();
   const { authUser } = useLmsStore();
   React.useEffect(() => installAnalyticsListeners(), []);
+  React.useEffect(() => installGlobalErrorListeners(), []);
   React.useEffect(() => {
     if (authUser) {
       trackPageView(location.pathname);
