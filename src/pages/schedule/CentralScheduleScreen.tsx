@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useLmsStore } from "@/data/mockDb";
+import { v2Api } from "@/lib/v2Api";
 import {
   PROGRAM_STYLE_MAP,
   SCHEDULE_DAY_LABELS,
@@ -61,7 +62,7 @@ const WEEK_DATES = [
 ];
 
 export const CentralScheduleScreen: React.FC = () => {
-  const { persona, masqueradeStudentId, masqueradeMentorId, authUser } = useLmsStore();
+  const { persona, masqueradeStudentId, masqueradeMentorId, authUser, isMockMode } = useLmsStore();
   const effectiveRole: PersonaRole = masqueradeStudentId
     ? "student"
     : masqueradeMentorId
@@ -71,7 +72,13 @@ export const CentralScheduleScreen: React.FC = () => {
   const isMobileDefault =
     typeof window !== "undefined" ? window.innerWidth < 768 : false;
 
-  const [seriesList, setSeriesList] = useState<ScheduleSeries[]>(() => loadScheduleSeries());
+  const [seriesList, setSeriesList] = useState<ScheduleSeries[]>(() =>
+    isMockMode ? loadScheduleSeries() : []
+  );
+  const [apiLoading, setApiLoading] = useState(!isMockMode);
+  const [apiError, setApiError] = useState<string | null>(null);
+  const [savingApi, setSavingApi] = useState(false);
+  const [linkingMeet, setLinkingMeet] = useState(false);
   const [viewMode, setViewMode] = useState<ScheduleViewMode>(() =>
     effectiveRole === "student" || isMobileDefault ? "agenda" : "unified"
   );
@@ -91,8 +98,41 @@ export const CentralScheduleScreen: React.FC = () => {
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    saveScheduleSeries(seriesList);
-  }, [seriesList]);
+    if (isMockMode) {
+      saveScheduleSeries(seriesList);
+    }
+  }, [seriesList, isMockMode]);
+
+  useEffect(() => {
+    if (isMockMode) {
+      setSeriesList(loadScheduleSeries());
+      setApiLoading(false);
+      setApiError(null);
+      return;
+    }
+    let cancelled = false;
+    setApiLoading(true);
+    setApiError(null);
+    v2Api
+      .getSchedule()
+      .then((res) => {
+        if (cancelled) return;
+        const rows = Array.isArray(res.series) ? (res.series as ScheduleSeries[]) : [];
+        setSeriesList(rows);
+        if (rows.length > 0) {
+          setSelectedId((prev) => (rows.some((r) => r.id === prev) ? prev : rows[0].id));
+        }
+      })
+      .catch((err: any) => {
+        if (!cancelled) setApiError(err?.message || "Failed to load schedule from backend.");
+      })
+      .finally(() => {
+        if (!cancelled) setApiLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isMockMode]);
 
   useEffect(() => {
     if (!feedbackMsg) return;
@@ -100,8 +140,9 @@ export const CentralScheduleScreen: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [feedbackMsg]);
 
-  // Role-scoped visible base list
+  // Role-scoped visible base list (backend already scopes in live mode)
   const roleScopedSeries = useMemo(() => {
+    if (!isMockMode) return seriesList;
     if (effectiveRole === "admin") return seriesList;
     if (effectiveRole === "mentor") {
       const targetName = (authUser?.name || "").trim().toLowerCase();
@@ -115,7 +156,7 @@ export const CentralScheduleScreen: React.FC = () => {
     }
     // Student sees only their batch (demo fallback to BCA GenAI B2 with rescheduled/regular examples)
     return seriesList.filter((s) => s.batchCode === "BCA-G2" || s.batchCode === "BCA-ML").slice(0, 1);
-  }, [seriesList, effectiveRole, authUser?.name]);
+  }, [seriesList, effectiveRole, authUser?.name, isMockMode]);
 
   const conflictsMap = useMemo(
     () => detectMentorConflicts(seriesList),
@@ -192,13 +233,47 @@ export const CentralScheduleScreen: React.FC = () => {
     setIsEditing(true);
   };
 
-  const handleSaveEdit = (e: React.FormEvent) => {
+  const handleSaveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedSeries) return;
     if (toMinutes(editEnd) <= toMinutes(editStart)) {
       setFeedbackMsg("End time must be after start time.");
       return;
     }
+
+    if (!isMockMode) {
+      setSavingApi(true);
+      try {
+        const res =
+          editScope === "single"
+            ? await v2Api.upsertScheduleException(selectedSeries.batchId, {
+                date: editDate,
+                dayIndex: (WEEK_DATES.find((d) => d.date === editDate)?.dayIndex ?? 3) as number,
+                status: "rescheduled",
+                newStartTime: editStart,
+                newEndTime: editEnd,
+                reason: editNote.trim() || undefined,
+              })
+            : await v2Api.updateScheduleSeries(selectedSeries.batchId, {
+                days: editDays.length > 0 ? [...editDays].sort((a, b) => a - b) : selectedSeries.days,
+                startTime: editStart,
+                endTime: editEnd,
+                status: "rescheduled",
+                note: editNote.trim() || `Updated to ${formatTimeRange(editStart, editEnd)} IST`,
+              });
+        setSeriesList(res.series as ScheduleSeries[]);
+        setIsEditing(false);
+        setFeedbackMsg(
+          editScope === "single" ? "Single class updated in database." : "Recurring schedule saved to database."
+        );
+      } catch (err: any) {
+        setFeedbackMsg(err?.message || "Failed to save schedule update.");
+      } finally {
+        setSavingApi(false);
+      }
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     const oldRange = formatTimeRange(selectedSeries.startTime, selectedSeries.endTime);
     const newRange = formatTimeRange(editStart, editEnd);
@@ -267,7 +342,23 @@ export const CentralScheduleScreen: React.FC = () => {
     );
   };
 
-  const handleConfirmTiming = (item: ScheduleSeries) => {
+  const handleConfirmTiming = async (item: ScheduleSeries) => {
+    if (!isMockMode) {
+      setSavingApi(true);
+      try {
+        const res = await v2Api.updateScheduleSeries(item.batchId, {
+          status: "confirmed",
+          note: "Timing locked & visible to all",
+        });
+        setSeriesList(res.series as ScheduleSeries[]);
+        setFeedbackMsg(`${item.batchCode} timing confirmed.`);
+      } catch (err: any) {
+        setFeedbackMsg(err?.message || "Failed to confirm timing.");
+      } finally {
+        setSavingApi(false);
+      }
+      return;
+    }
     const nowIso = new Date().toISOString();
     setSeriesList((prev) =>
       prev.map((s) =>
@@ -293,9 +384,27 @@ export const CentralScheduleScreen: React.FC = () => {
     setFeedbackMsg(`${item.batchCode} timing confirmed.`);
   };
 
-  const handleToggleCancel = (item: ScheduleSeries) => {
-    const nowIso = new Date().toISOString();
+  const handleToggleCancel = async (item: ScheduleSeries) => {
     const restoring = item.status === "cancelled";
+    if (!isMockMode) {
+      setSavingApi(true);
+      try {
+        const res = await v2Api.updateScheduleSeries(item.batchId, {
+          status: restoring ? "confirmed" : "cancelled",
+          note: restoring
+            ? "Class restored — visible to students & mentor"
+            : "Cancelled with visible notice (never silently deleted)",
+        });
+        setSeriesList(res.series as ScheduleSeries[]);
+        setFeedbackMsg(restoring ? "Schedule restored." : "Marked cancelled with visible notice.");
+      } catch (err: any) {
+        setFeedbackMsg(err?.message || "Failed to update cancellation status.");
+      } finally {
+        setSavingApi(false);
+      }
+      return;
+    }
+    const nowIso = new Date().toISOString();
     setSeriesList((prev) =>
       prev.map((s) =>
         s.id !== item.id
@@ -324,7 +433,36 @@ export const CentralScheduleScreen: React.FC = () => {
     setFeedbackMsg(restoring ? "Schedule restored." : "Marked cancelled with visible notice.");
   };
 
+  const handleLinkMeet = async (item: ScheduleSeries) => {
+    if (isMockMode) {
+      setFeedbackMsg("Switch to Local/Staging/Production to create a live Google Meet link.");
+      return;
+    }
+    setLinkingMeet(true);
+    try {
+      const res = await v2Api.linkScheduleMeet(item.batchId);
+      setSeriesList(res.series as ScheduleSeries[]);
+      setFeedbackMsg(`Linked Google Meet to ${item.batchCode}.`);
+    } catch (err: any) {
+      setFeedbackMsg(err?.message || "Failed to link Google Meet.");
+    } finally {
+      setLinkingMeet(false);
+    }
+  };
+
   const handleResetDemo = () => {
+    if (!isMockMode) {
+      setApiLoading(true);
+      v2Api
+        .getSchedule()
+        .then((res) => {
+          setSeriesList(res.series as ScheduleSeries[]);
+          setFeedbackMsg("Refreshed from database.");
+        })
+        .catch((err: any) => setFeedbackMsg(err?.message || "Failed to refresh."))
+        .finally(() => setApiLoading(false));
+      return;
+    }
     const fresh = resetScheduleSeries();
     setSeriesList(fresh);
     setStatusFilter("all");
@@ -342,7 +480,9 @@ export const CentralScheduleScreen: React.FC = () => {
 
   const pageSubtitle =
     effectiveRole === "admin"
-      ? "Single source of truth for all 16 batches & 13 mentors (IST) · Local JSON prototype."
+      ? isMockMode
+        ? "Single source of truth for all batches & mentors (IST) · Mock JSON preview."
+        : "Single source of truth for all active batches & mentors (IST) · Connected to database."
       : effectiveRole === "mentor"
       ? "Your assigned batch timings, overlaps & updates in one place (IST)."
       : "Live view of your batch classes, timing changes & notices (IST).";
@@ -434,15 +574,35 @@ export const CentralScheduleScreen: React.FC = () => {
           )}
         </div>
 
-        {/* Reserved Google Meet Hook */}
-        <div className="flex items-center justify-between rounded-xl border border-dashed border-slate-300 bg-slate-50/50 px-3 py-2.5 text-xs">
-          <span className="inline-flex items-center gap-1.5 text-slate-600">
-            <Video className="h-3.5 w-3.5 text-slate-400" />
-            Google Meet Link
+        {/* Google Meet Link (Live Workspace Hook) */}
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 text-slate-700">
+            <Video className="h-3.5 w-3.5 text-emerald-600" />
+            Google Meet
           </span>
-          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 border border-slate-200">
-            Phase 2 Hook
-          </span>
+          {selectedSeries.meetingLink ? (
+            <a
+              href={selectedSeries.meetingLink}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+            >
+              Join Meet
+            </a>
+          ) : canEdit && !isMockMode ? (
+            <button
+              type="button"
+              onClick={() => void handleLinkMeet(selectedSeries)}
+              disabled={linkingMeet}
+              className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
+            >
+              {linkingMeet ? "Linking..." : "Link Meet"}
+            </button>
+          ) : (
+            <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 border border-slate-200">
+              Not Linked
+            </span>
+          )}
         </div>
 
         {/* Edit Form OR Action Buttons */}
@@ -561,9 +721,10 @@ export const CentralScheduleScreen: React.FC = () => {
 
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition"
+                  disabled={savingApi}
+                  className="w-full rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700 transition disabled:opacity-60"
                 >
-                  Save Schedule Change
+                  {savingApi ? "Saving..." : "Save Schedule Change"}
                 </button>
               </form>
             ) : (
@@ -634,11 +795,22 @@ export const CentralScheduleScreen: React.FC = () => {
         subtitle={pageSubtitle}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {/* Local JSON indicator */}
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
+            {/* Data source indicator */}
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                isMockMode
+                  ? "border-indigo-200 bg-indigo-50 text-indigo-700"
+                  : "border-emerald-200 bg-emerald-50 text-emerald-700"
+              }`}
+            >
               <CalendarDays className="h-3.5 w-3.5" />
-              Local JSON · Phase 1
+              {isMockMode ? "Mock JSON Preview" : apiLoading ? "Loading Live DB..." : "Live Database"}
             </span>
+            {apiError && !isMockMode && (
+              <span className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700">
+                {apiError}
+              </span>
+            )}
             {canEdit && (
               <button
                 type="button"

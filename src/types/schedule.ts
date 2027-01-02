@@ -48,6 +48,7 @@ export interface ScheduleSeries {
   note?: string;
   /** Reserved Phase 2 hook for Google Meet integration */
   meetingHookStatus: "not_linked" | "ready" | "live";
+  meetingLink?: string;
   exceptions: ScheduleSessionException[];
   history: ScheduleHistoryEntry[];
   updatedAt: string;

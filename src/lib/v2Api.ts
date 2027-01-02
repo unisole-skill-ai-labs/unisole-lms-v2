@@ -467,6 +467,49 @@ export const v2Api = {
   // Batch Operations (Lectures, Transcripts, Materials, Assignments, Submissions, Logbooks)
   getBatchLectures: (batchId: string) =>
     request<{ lectures: any[] }>(`/api/v2/batches/${batchId}/lectures`),
+  getSchedule: () =>
+    request<{ series: any[]; conflicts: Record<string, any>; source: string }>("/api/v2/schedule"),
+  updateScheduleSeries: (
+    batchId: string,
+    body: {
+      days?: number[];
+      startTime?: string;
+      endTime?: string;
+      status?: string;
+      previousTimeLabel?: string | null;
+      note?: string | null;
+      historySummary?: string;
+    }
+  ) =>
+    request<{ series: any[]; conflicts: Record<string, any>; source: string }>(
+      `/api/v2/schedule/${batchId}/series`,
+      { method: "PATCH", body: JSON.stringify(body) }
+    ),
+  upsertScheduleException: (
+    batchId: string,
+    body: {
+      date: string;
+      dayIndex: number;
+      status: "rescheduled" | "cancelled";
+      newStartTime?: string;
+      newEndTime?: string;
+      reason?: string;
+    }
+  ) =>
+    request<{ series: any[]; conflicts: Record<string, any>; source: string }>(
+      `/api/v2/schedule/${batchId}/exceptions`,
+      { method: "POST", body: JSON.stringify(body) }
+    ),
+  deleteScheduleException: (batchId: string, exceptionId: string) =>
+    request<{ series: any[]; conflicts: Record<string, any>; source: string }>(
+      `/api/v2/schedule/${batchId}/exceptions/${exceptionId}`,
+      { method: "DELETE" }
+    ),
+  linkScheduleMeet: (batchId: string) =>
+    request<{ series: any[]; conflicts: Record<string, any>; meetMeta: any }>(
+      `/api/v2/schedule/${batchId}/link-meet`,
+      { method: "POST", body: JSON.stringify({}) }
+    ),
   generateLectureMeet: (batchId: string) =>
     request<{ meetMeta: any }>(`/api/v2/batches/${batchId}/lectures/generate-meet`, {
       method: "POST",

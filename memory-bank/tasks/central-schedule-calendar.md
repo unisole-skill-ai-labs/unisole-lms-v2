@@ -1,28 +1,18 @@
-# Task: Central Schedule & Calendar (Phase 1 — Frontend + Local JSON)
+# Task: Central Schedule & Calendar (Phase 1 + Phase 2 Live DB)
 
-- **Status:** `awaiting-frontend-approval`
+- **Status:** `staging-merged-prod-pr-open`
 - **Date:** 2027-01-02
-- **Phase Rule:** Strict Frontend-First (`unisole-engine` NOT touched; local JSON + `localStorage` only).
 
-## Problem
-Free-text `schedule_text` on `/batches` and individual `lectures.scheduled_at` timestamps were disconnected, creating stale/conflicting timings across Admin, Mentor, and Student views (e.g., Ajay Mokta showing two batches at 6:00 PM IST).
+## Summary
+- Phase 1 UI (`Unified Week`, `Batch Snippets`, `Agenda`, filters, conflict highlighting, edit drawer) wired directly to real PostgreSQL via `unisole-engine` `/api/v2/schedule`.
+- Keeps `Mock JSON` mode working seamlessly with `localStorage` fallback.
+- Auto-syncs edits back to `internship_batches.schedule_text` for legacy compatibility.
+- Wired `Link Meet` / `Join Meet` directly to `POST /api/v2/schedule/:batchId/link-meet` using `google-workspace.service.ts`.
 
-## Local JSON Schema & Files
-- **Types:** `src/types/schedule.ts` (`ScheduleSeries`, `ScheduleSessionException`, `ScheduleHistoryEntry`, `ScheduleConflict`)
-- **Mock JSON Seed:** `src/data/mockSchedule.json` (real 16 active batches & 13 real mentors from `live.unisole.org`; placeholders `Course Manager` & `LMS Mentor` excluded)
-- **Local Store & Helpers:** `src/data/scheduleStore.ts` (`loadScheduleSeries`, `saveScheduleSeries`, `resetScheduleSeries`, `detectMentorConflicts`, `getBatchScheduleLabel`)
-- **Screen:** `src/pages/schedule/CentralScheduleScreen.tsx`
-
-## Routes Added
-- Admin: `/admin/calendar`
-- Mentor: `/batches/schedule`
-- Student: `/student/schedule`
-
-## Key UX Decisions
-- **Zero heavy dropdowns:** Status pills (`All`, `Overlaps`, `Rescheduled`, `Timing TBD`, `Cancelled`) + Mentor toggle chips.
-- **3 Views:** `Unified Week` (desktop default), `Batch Snippets (16)` (mini `M T W T F S` card per batch), `Agenda` (mobile & student default).
-- **Visible changes:** Rescheduled shows old→new time, cancelled stays visible with reason, unconfirmed slots use dashed border (`Timing TBD`), same-mentor overlaps highlight in red.
-- **Google Meet:** Reserved `meetingHookStatus` slot (`Phase 2 Hook`) — no live API wired yet.
-
-## Gate Before Phase 2
-- Awaiting explicit frontend UI + JSON schema approval before mapping to `unisole-engine`.
+## Key Files
+- `src/pages/schedule/CentralScheduleScreen.tsx`
+- `src/lib/v2Api.ts`
+- `src/types/schedule.ts`
+- `src/data/scheduleStore.ts`
+- `src/data/mockSchedule.json`
+- `docs/architecture/central-schedule-calendar.md`
