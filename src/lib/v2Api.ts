@@ -1,4 +1,5 @@
 import { getDevEnvConfig } from "@/lib/devEnv";
+import { configureTelemetry, recordApiCall } from "@/lib/telemetry";
 import mockAuth from "@/data/mockAuth.json";
 
 const isBrowser = typeof window !== "undefined";
@@ -23,6 +24,8 @@ export const USE_MOCK_DATA = devConfig
   : envUseMock !== undefined && envUseMock !== ""
   ? String(envUseMock).toLowerCase() !== "false"
   : isLocalHost;
+
+configureTelemetry({ apiBase: API_BASE, useMock: USE_MOCK_DATA });
 
 export const TOKEN_STORAGE_KEY = "unisole_token";
 export const REFRESH_TOKEN_STORAGE_KEY = "unisole_refresh_token";
@@ -121,14 +124,33 @@ async function tryRefreshToken(): Promise<string | null> {
 }
 
 async function request<T>(path: string, init?: RequestInit, allowRetry = true): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...authHeaders(),
-      ...(init?.headers || {}),
-    },
-  });
+  const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const method = (init?.method || "GET").toUpperCase();
+  const reqBody = typeof init?.body === "string" ? init.body : undefined;
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...authHeaders(),
+        ...(init?.headers || {}),
+      },
+    });
+  } catch (netErr: any) {
+    const durationMs =
+      (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt;
+    recordApiCall({
+      method,
+      rawPath: path,
+      statusCode: 0,
+      durationMs,
+      requestBody: reqBody,
+      errorMessage: netErr?.message || "Network request failed",
+    });
+    throw netErr;
+  }
+
   if (
     res.status === 401 &&
     allowRetry &&
@@ -147,12 +169,30 @@ async function request<T>(path: string, init?: RequestInit, allowRetry = true): 
     setStoredRefreshToken(null);
   }
   const data = await res.json().catch(() => ({}));
+  const durationMs =
+    (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt;
+  recordApiCall({
+    method,
+    rawPath: path,
+    statusCode: res.status,
+    durationMs,
+    requestBody: reqBody,
+    responseBody: data,
+    errorMessage: !res.ok
+      ? (data as any)?.error || (data as any)?.message || `Request failed (${res.status})`
+      : null,
+  });
   if (!res.ok) {
     const errMsg =
       (data as any)?.error || (data as any)?.message || `Request failed (${res.status})`;
-    const err = new Error(errMsg) as Error & { status?: number; code?: string };
+    const err = new Error(errMsg) as Error & {
+      status?: number;
+      code?: string;
+      __telemetryLogged?: boolean;
+    };
     err.status = res.status;
     err.code = (data as any)?.code;
+    err.__telemetryLogged = true;
     throw err;
   }
   return data as T;
@@ -936,7 +976,242 @@ export const v2Api = {
       method: "POST",
       body: JSON.stringify(date ? { date } : {}),
     }),
+
+  // Observability / Rollbar-style Telemetry APIs
+  getTelemetryOverview: (params?: { days?: number; userId?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set("days", String(params.days));
+    if (params?.userId) qs.set("userId", params.userId);
+    return request<TelemetryOverviewResponse>(
+      `/api/v2/analytics/admin/telemetry/overview?${qs.toString()}`
+    );
+  },
+  getTelemetryApiLogs: (params?: {
+    days?: number;
+    userId?: string;
+    sessionId?: string;
+    method?: string;
+    statusGroup?: string;
+    endpoint?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set("days", String(params.days));
+    if (params?.userId) qs.set("userId", params.userId);
+    if (params?.sessionId) qs.set("sessionId", params.sessionId);
+    if (params?.method) qs.set("method", params.method);
+    if (params?.statusGroup) qs.set("statusGroup", params.statusGroup);
+    if (params?.endpoint) qs.set("endpoint", params.endpoint);
+    if (params?.search) qs.set("search", params.search);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    return request<{
+      logs: TelemetryApiLogRow[];
+      total: number;
+      limit: number;
+      offset: number;
+    }>(`/api/v2/analytics/admin/telemetry/api-logs?${qs.toString()}`);
+  },
+  getTelemetryErrors: (params?: {
+    days?: number;
+    userId?: string;
+    sessionId?: string;
+    source?: string;
+    status?: string;
+    grouped?: boolean;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set("days", String(params.days));
+    if (params?.userId) qs.set("userId", params.userId);
+    if (params?.sessionId) qs.set("sessionId", params.sessionId);
+    if (params?.source) qs.set("source", params.source);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.grouped !== undefined) qs.set("grouped", String(params.grouped));
+    if (params?.search) qs.set("search", params.search);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    return request<{
+      grouped: boolean;
+      errors: TelemetryErrorRow[];
+      limit: number;
+      offset: number;
+    }>(`/api/v2/analytics/admin/telemetry/errors?${qs.toString()}`);
+  },
+  updateTelemetryErrorStatus: (payload: {
+    id?: string;
+    fingerprint?: string;
+    status: "unresolved" | "resolved" | "ignored";
+  }) =>
+    request<{ ok: boolean; updated: number }>(
+      `/api/v2/analytics/admin/telemetry/errors/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }
+    ),
+  getTelemetryUsers: (params?: { days?: number; q?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.days) qs.set("days", String(params.days));
+    if (params?.q) qs.set("q", params.q);
+    return request<{ users: TelemetryUserSummary[] }>(
+      `/api/v2/analytics/admin/telemetry/users?${qs.toString()}`
+    );
+  },
+  getTelemetryActivity: (params?: {
+    userId?: string;
+    sessionId?: string;
+    days?: number;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.userId) qs.set("userId", params.userId);
+    if (params?.sessionId) qs.set("sessionId", params.sessionId);
+    if (params?.days) qs.set("days", String(params.days));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    return request<TelemetryActivityResponse>(
+      `/api/v2/analytics/admin/telemetry/activity?${qs.toString()}`
+    );
+  },
 };
+
+export interface TelemetryOverviewResponse {
+  rangeDays: number;
+  retentionDays: number;
+  kpis: {
+    totalApiCalls: number;
+    errorApiCalls: number;
+    errorRatePct: number;
+    avgLatencyMs: number;
+    p95LatencyMs: number;
+    totalErrors: number;
+    uniqueErrorGroups: number;
+    unresolvedErrorGroups: number;
+    errorScreens: number;
+    affectedUsers: number;
+  };
+  statusDistribution: Array<{ bucket: string; count: number }>;
+  topFailingEndpoints: Array<{
+    method: string;
+    endpoint: string;
+    totalCalls: number;
+    errorCalls: number;
+    avgLatencyMs: number;
+    lastStatusCode: number;
+    lastSeenAt: string;
+  }>;
+  slowestEndpoints: Array<{
+    method: string;
+    endpoint: string;
+    totalCalls: number;
+    avgLatencyMs: number;
+    p95LatencyMs: number;
+  }>;
+  errorsBySource: Array<{ source: string; count: number }>;
+  fetchedAt?: string;
+}
+
+export interface TelemetryApiLogRow {
+  id: string;
+  sessionId: string | null;
+  userId: string | null;
+  userName: string;
+  userEmail: string;
+  userRole: string;
+  isImpersonation?: boolean;
+  batchId: string | null;
+  method: string;
+  endpoint: string;
+  queryParams: string | null;
+  routePath: string | null;
+  statusCode: number;
+  durationMs: number;
+  isError: boolean;
+  errorMessage: string | null;
+  requestBody: unknown;
+  responseBody: unknown;
+  occurredAt: string;
+}
+
+export interface TelemetryErrorRow {
+  id: string;
+  fingerprint: string;
+  sessionId: string | null;
+  userId: string | null;
+  userName: string;
+  userEmail: string;
+  userRole: string;
+  source: string;
+  severity: string;
+  errorName: string;
+  message: string;
+  stack: string | null;
+  componentStack: string | null;
+  routePath: string | null;
+  browser: string | null;
+  os: string | null;
+  deviceType: string | null;
+  screenSize: string | null;
+  metadata: Record<string, unknown>;
+  status: "unresolved" | "resolved" | "ignored";
+  occurredAt: string;
+  occurrenceCount: number;
+  affectedUsers: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+export interface TelemetryUserSummary {
+  userId: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  lastSeenAt: string;
+  apiCallCount: number;
+  errorCount: number;
+}
+
+export interface TelemetryActivityItem {
+  id: string;
+  kind: "page_view" | "click" | "event" | "api_call" | "error";
+  occurredAt: string;
+  sessionId: string | null;
+  userId: string | null;
+  userName: string;
+  userRole: string;
+  routePath: string | null;
+  summary: string;
+  detail: Record<string, unknown>;
+}
+
+export interface TelemetryActivityResponse {
+  user: { id: string; name: string; email: string; phone: string; role: string } | null;
+  sessions: Array<{
+    id: string;
+    deviceType: string | null;
+    os: string | null;
+    browser: string | null;
+    screenSize: string | null;
+    ip: string | null;
+    entryPath: string | null;
+    exitPath: string | null;
+    eventCount: number;
+    startedAt: string;
+    lastSeenAt: string;
+  }>;
+  items: TelemetryActivityItem[];
+  counts: {
+    pageViews: number;
+    clicks: number;
+    apiCalls: number;
+    errors: number;
+  };
+}
 
 export interface AnalyticsOverviewResponse {
   rangeDays: number;

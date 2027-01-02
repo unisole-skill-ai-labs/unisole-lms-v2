@@ -6,7 +6,6 @@ import {
   Copy,
   GripVertical,
   MessageCircle,
-  Pencil,
   Plus,
   RotateCcw,
   Sparkles,
@@ -107,14 +106,19 @@ const TaskRow: React.FC<TaskRowProps> = ({
       value={task}
       dragListener={false}
       dragControls={dragControls}
-      className="rounded-lg border border-slate-200 bg-white hover:border-slate-300 transition-colors"
+      onClick={onOpenEdit}
+      className="group cursor-pointer rounded-lg border border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/50 transition-colors"
     >
       {/* Main Task Row */}
       <div className="flex items-start gap-2 px-2.5 py-2">
         {canReorder && !task.isDone && (
           <button
             type="button"
-            onPointerDown={(e) => dragControls.start(e)}
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              dragControls.start(e);
+            }}
             className="mt-0.5 cursor-grab touch-none rounded p-0.5 text-slate-300 hover:bg-slate-100 hover:text-slate-500 active:cursor-grabbing shrink-0"
             title="Drag to reorder priority"
             aria-label="Drag to reorder priority"
@@ -125,7 +129,10 @@ const TaskRow: React.FC<TaskRowProps> = ({
 
         <button
           type="button"
-          onClick={onToggleDone}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleDone();
+          }}
           className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition ${
             task.isDone
               ? "border-emerald-500 bg-emerald-500 text-white"
@@ -139,8 +146,10 @@ const TaskRow: React.FC<TaskRowProps> = ({
 
         <div className="min-w-0 flex-1">
           <p
-            className={`text-[13px] font-medium leading-snug ${
-              task.isDone ? "text-slate-400 line-through" : "text-slate-900"
+            className={`text-[13px] font-medium leading-snug transition-colors ${
+              task.isDone
+                ? "text-slate-400 line-through"
+                : "text-slate-900 group-hover:text-indigo-700"
             }`}
           >
             {task.title}
@@ -182,7 +191,7 @@ const TaskRow: React.FC<TaskRowProps> = ({
           </div>
 
           {task.audio && (
-            <div className="mt-1.5">
+            <div className="mt-1.5" onClick={(e) => e.stopPropagation()}>
               <AudioNotePlayer audio={task.audio} compact />
             </div>
           )}
@@ -194,7 +203,10 @@ const TaskRow: React.FC<TaskRowProps> = ({
                 <div key={st.id} className="flex items-start gap-2">
                   <button
                     type="button"
-                    onClick={() => onToggleSubtask(st.id)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleSubtask(st.id);
+                    }}
                     className={`mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition ${
                       st.isDone
                         ? "border-emerald-500 bg-emerald-500 text-white"
@@ -217,17 +229,6 @@ const TaskRow: React.FC<TaskRowProps> = ({
             </div>
           )}
         </div>
-
-        {/* Dedicated Edit button (separate from display) */}
-        <button
-          type="button"
-          onClick={onOpenEdit}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition shrink-0"
-          title="Edit task"
-        >
-          <Pencil className="h-3 w-3" />
-          <span className="hidden sm:inline">Edit</span>
-        </button>
       </div>
     </Reorder.Item>
   );
@@ -327,6 +328,9 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 sm:p-4 backdrop-blur-[1px]"
       onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Task details"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -350,7 +354,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
           {task.audio && (
             <div className="space-y-1">
               <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
@@ -680,6 +684,22 @@ export const AdminTeamTasksScreen: React.FC = () => {
       localTeamTasksRepo.save(state);
     }
   }, [state, useLiveApi]);
+
+  useEffect(() => {
+    if (!waModal && !editingTaskId && !createOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (waModal) {
+        setWaModal(null);
+      } else if (editingTaskId) {
+        setEditingTaskId(null);
+      } else if (createOpen) {
+        setCreateOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [waModal, editingTaskId, createOpen]);
 
   useEffect(() => {
     if (!useLiveApi) return;
@@ -1743,14 +1763,18 @@ export const AdminTeamTasksScreen: React.FC = () => {
       {/* WhatsApp Preview & Copy Modal */}
       {waModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-3 sm:p-4 backdrop-blur-[1px]"
           onClick={() => setWaModal(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={waModal.title}
         >
           <div
-            className="w-full max-w-md rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden"
+            className="flex max-h-[85vh] w-full max-w-md flex-col rounded-xl border border-slate-200 bg-white shadow-xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-100 bg-emerald-50/70 px-4 py-2.5">
+            {/* Header (pinned) */}
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-emerald-50/70 px-4 py-2.5">
               <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
                 <MessageCircle className="h-4 w-4 text-emerald-600" />
                 {waModal.title}
@@ -1763,29 +1787,33 @@ export const AdminTeamTasksScreen: React.FC = () => {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="p-4 space-y-3">
+
+            {/* Scrollable message preview body */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4">
               <div className="rounded-lg border border-emerald-100 bg-[#efeae2] p-3">
-                <div className="rounded-md bg-[#d9fdd3] px-3 py-2 text-xs leading-relaxed text-slate-900 whitespace-pre-wrap shadow-sm">
+                <div className="rounded-md bg-[#d9fdd3] px-3 py-2 text-xs leading-relaxed text-slate-900 whitespace-pre-wrap break-words shadow-sm">
                   {waModal.text}
                 </div>
               </div>
-              <div className="flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setWaModal(null)}
-                  className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopyModalText}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                >
-                  {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied ? "Copied" : "Copy Message"}
-                </button>
-              </div>
+            </div>
+
+            {/* Footer (always visible) */}
+            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-100 bg-slate-50 px-4 py-2.5">
+              <button
+                type="button"
+                onClick={() => setWaModal(null)}
+                className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyModalText}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied ? "Copied" : "Copy Message"}
+              </button>
             </div>
           </div>
         </div>
