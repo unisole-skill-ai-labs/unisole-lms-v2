@@ -1,3 +1,4 @@
+import mockTeamTasksJson from "@/data/mockTeamTasks.json";
 import type {
   AiBreakdownSuggestion,
   TeamMember,
@@ -6,7 +7,7 @@ import type {
   TeamTasksState,
 } from "@/types/teamTasks";
 
-const STORAGE_KEY = "unisole_team_tasks_state_v2";
+const STORAGE_KEY = "unisole_team_tasks_state_v3";
 
 export function makeId(prefix: string): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -19,220 +20,202 @@ function hoursAgo(h: number): string {
 function daysFromToday(d: number): string {
   const dt = new Date();
   dt.setDate(dt.getDate() + d);
-  return dt.toISOString().slice(0, 10);
+  return toLocalDateKey(dt);
+}
+
+function isoFromDayOffset(dayOffset: number, timeHHMM = "15:00"): string {
+  const [hhStr, mmStr] = timeHHMM.split(":");
+  const hh = Number.parseInt(hhStr || "15", 10);
+  const mm = Number.parseInt(mmStr || "0", 10);
+  const dt = new Date();
+  dt.setDate(dt.getDate() + dayOffset);
+  dt.setHours(Number.isFinite(hh) ? hh : 15, Number.isFinite(mm) ? mm : 0, 0, 0);
+  // Prevent "Today" completed timestamps from landing in the future.
+  if (dayOffset === 0 && dt.getTime() > Date.now()) {
+    return new Date(Date.now() - 15 * 60 * 1000).toISOString();
+  }
+  return dt.toISOString();
+}
+
+export function toLocalDateKey(input: string | Date): string {
+  const dt = typeof input === "string" ? new Date(input) : input;
+  if (Number.isNaN(dt.getTime())) return "";
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function isCompletedToday(task: TeamTask): boolean {
+  if (!task.isDone && task.bucket !== "done") return false;
+  const stamp = task.completedAt || task.updatedAt;
+  if (!stamp) return false;
+  return toLocalDateKey(stamp) === toLocalDateKey(new Date());
+}
+
+export function formatHistoryDayLabel(dateKey: string): {
+  primary: string;
+  secondary: string;
+  isToday: boolean;
+  isYesterday: boolean;
+} {
+  const todayKey = toLocalDateKey(new Date());
+  const yday = new Date();
+  yday.setDate(yday.getDate() - 1);
+  const yesterdayKey = toLocalDateKey(yday);
+
+  const parsed = new Date(`${dateKey}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) {
+    return { primary: dateKey, secondary: "", isToday: false, isYesterday: false };
+  }
+
+  const fullDate = parsed.toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: parsed.getFullYear() !== new Date().getFullYear() ? "numeric" : undefined,
+  });
+
+  if (dateKey === todayKey) {
+    return { primary: "Today", secondary: fullDate, isToday: true, isYesterday: false };
+  }
+  if (dateKey === yesterdayKey) {
+    return { primary: "Yesterday", secondary: fullDate, isToday: false, isYesterday: true };
+  }
+  return {
+    primary: fullDate,
+    secondary: "",
+    isToday: false,
+    isYesterday: false,
+  };
+}
+
+export function formatTimeLabel(iso?: string): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleTimeString("en-IN", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+/**
+ * Priority comparator:
+ * "In Focus" tasks ALWAYS sort above non-"In Focus" tasks,
+ * preserving manual drag sortOrder within each group.
+ */
+export function compareTaskPriority(a: TeamTask, b: TeamTask): number {
+  const focusDiff = (b.isInFocus ? 1 : 0) - (a.isInFocus ? 1 : 0);
+  if (focusDiff !== 0) return focusDiff;
+  return a.sortOrder - b.sortOrder;
+}
+
+interface RawSeedTask {
+  id: string;
+  title: string;
+  note?: string;
+  assigneeId: string | null;
+  createdById: string;
+  bucket: "active" | "inbox" | "done";
+  isDone: boolean;
+  isInFocus?: boolean;
+  sortOrder: number;
+  dueDateDaysOffset?: number;
+  createdHoursAgo: number;
+  updatedHoursAgo?: number;
+  updatedDaysOffset?: number;
+  completedDaysOffset?: number;
+  completedTime?: string;
+  subtasks: Array<{
+    id: string;
+    title: string;
+    isDone: boolean;
+    sortOrder: number;
+    createdHoursAgo: number;
+    completedHoursAgo?: number;
+  }>;
+  updates: Array<{
+    id: string;
+    authorId: string;
+    text: string;
+    createdHoursAgo: number;
+  }>;
+}
+
+interface RawSeedJson {
+  schemaVersion: 1;
+  lastCreatorId: string;
+  members: Array<{ id: string; name: string; hoursAgo: number }>;
+  tasks: RawSeedTask[];
 }
 
 export function createSeedState(): TeamTasksState {
-  const members: TeamMember[] = [
-    { id: "m_girish", name: "Girish", createdAt: hoursAgo(240) },
-    { id: "m_aryan", name: "Aryan", createdAt: hoursAgo(220) },
-    { id: "m_priya", name: "Priya", createdAt: hoursAgo(210) },
-    { id: "m_rohan", name: "Rohan", createdAt: hoursAgo(190) },
-    { id: "m_sneha", name: "Sneha", createdAt: hoursAgo(180) },
-    { id: "m_aman", name: "Aman", createdAt: hoursAgo(160) },
-  ];
+  const raw = mockTeamTasksJson as RawSeedJson;
 
-  const tasks: TeamTask[] = [
-    {
-      id: "t_1",
-      title: "Fix student login layout on mobile",
-      note: "Check button alignment on 360px screens.",
-      assigneeId: "m_rohan",
-      createdById: "m_girish",
-      bucket: "active",
-      isDone: false,
-      sortOrder: 0,
-      dueDate: daysFromToday(1),
-      subtasks: [
-        {
-          id: "st_1",
-          taskId: "t_1",
-          title: "Adjust card padding for small screens",
-          isDone: true,
-          sortOrder: 0,
-          createdAt: hoursAgo(18),
-          completedAt: hoursAgo(12),
-        },
-        {
-          id: "st_2",
-          taskId: "t_1",
-          title: "Verify OTP input width",
-          isDone: false,
-          sortOrder: 1,
-          createdAt: hoursAgo(18),
-        },
-        {
-          id: "st_3",
-          taskId: "t_1",
-          title: "Test on staging phone view",
-          isDone: false,
-          sortOrder: 2,
-          createdAt: hoursAgo(18),
-        },
-      ],
-      updates: [
-        {
-          id: "u_1",
-          taskId: "t_1",
-          authorId: "m_rohan",
-          text: "Padding updated. Will finish OTP input tomorrow.",
-          createdAt: hoursAgo(11),
-        },
-      ],
-      createdAt: hoursAgo(20),
-      updatedAt: hoursAgo(11),
-    },
-    {
-      id: "t_2",
-      title: "Send Batch 12 onboarding message",
-      assigneeId: "m_priya",
-      createdById: "m_aryan",
-      bucket: "active",
-      isDone: false,
-      sortOrder: 0,
-      dueDate: daysFromToday(0),
-      subtasks: [
-        {
-          id: "st_4",
-          taskId: "t_2",
-          title: "Verify missing phone numbers",
-          isDone: true,
-          sortOrder: 0,
-          createdAt: hoursAgo(15),
-          completedAt: hoursAgo(9),
-        },
-        {
-          id: "st_5",
-          taskId: "t_2",
-          title: "Share Telegram link and login steps",
-          isDone: false,
-          sortOrder: 1,
-          createdAt: hoursAgo(15),
-        },
-      ],
-      updates: [],
-      createdAt: hoursAgo(16),
-      updatedAt: hoursAgo(9),
-    },
-    {
-      id: "t_3",
-      title: "Confirm Google Workspace DWD scopes",
-      assigneeId: "m_girish",
-      createdById: "m_aryan",
-      bucket: "active",
-      isDone: false,
-      sortOrder: 0,
-      dueDate: daysFromToday(2),
-      subtasks: [],
-      updates: [],
-      createdAt: hoursAgo(8),
-      updatedAt: hoursAgo(8),
-    },
-    {
-      id: "t_4",
-      title: "Prepare AI batch reel caption and thumbnail",
-      assigneeId: "m_rohan",
-      createdById: "m_aryan",
-      bucket: "active",
-      isDone: false,
-      sortOrder: 1,
-      dueDate: daysFromToday(3),
-      subtasks: [],
-      updates: [],
-      createdAt: hoursAgo(6),
-      updatedAt: hoursAgo(6),
-    },
-    {
-      id: "t_5",
-      title: "Test mentor feedback form CSV export",
-      assigneeId: "m_aman",
-      createdById: "m_girish",
-      bucket: "active",
-      isDone: false,
-      sortOrder: 0,
-      dueDate: daysFromToday(2),
-      subtasks: [
-        {
-          id: "st_6",
-          taskId: "t_5",
-          title: "Download CSV and verify columns",
-          isDone: false,
-          sortOrder: 0,
-          createdAt: hoursAgo(5),
-        },
-        {
-          id: "st_7",
-          taskId: "t_5",
-          title: "Check empty response case",
-          isDone: false,
-          sortOrder: 1,
-          createdAt: hoursAgo(5),
-        },
-      ],
-      updates: [],
-      createdAt: hoursAgo(5),
-      updatedAt: hoursAgo(5),
-    },
-    // Unassigned Tasks
-    {
-      id: "t_6",
-      title: "Evaluate weekly 15-min doubt clearing slot",
-      note: "Decide between Saturday evening or Sunday morning.",
-      assigneeId: null,
-      createdById: "m_girish",
-      bucket: "inbox",
-      isDone: false,
-      sortOrder: 0,
-      subtasks: [],
-      updates: [],
-      createdAt: hoursAgo(4),
-      updatedAt: hoursAgo(4),
-    },
-    {
-      id: "t_7",
-      title: "Connect Groq Whisper and Gemini APIs for voice tasks",
-      assigneeId: null,
-      createdById: "m_girish",
-      bucket: "inbox",
-      isDone: false,
-      sortOrder: 1,
-      subtasks: [],
-      updates: [],
-      createdAt: hoursAgo(2),
-      updatedAt: hoursAgo(2),
-    },
-    // Done
-    {
-      id: "t_8",
-      title: "Deploy Google Workspace diagnostics panel to production",
-      assigneeId: "m_girish",
-      createdById: "m_girish",
-      bucket: "done",
-      isDone: true,
-      sortOrder: 0,
-      subtasks: [
-        {
-          id: "st_8",
-          taskId: "t_8",
-          title: "Merge PR #57 and PR #58",
-          isDone: true,
-          sortOrder: 0,
-          createdAt: hoursAgo(30),
-          completedAt: hoursAgo(26),
-        },
-      ],
-      updates: [],
-      createdAt: hoursAgo(32),
-      updatedAt: hoursAgo(26),
-      completedAt: hoursAgo(26),
-    },
-  ];
+  const members: TeamMember[] = raw.members.map((m) => ({
+    id: m.id,
+    name: m.name,
+    createdAt: hoursAgo(m.hoursAgo),
+  }));
+
+  const tasks: TeamTask[] = raw.tasks.map((t) => {
+    const completedAt =
+      typeof t.completedDaysOffset === "number"
+        ? isoFromDayOffset(t.completedDaysOffset, t.completedTime || "15:00")
+        : undefined;
+    const updatedAt =
+      completedAt && typeof t.updatedDaysOffset === "number"
+        ? completedAt
+        : typeof t.updatedHoursAgo === "number"
+        ? hoursAgo(t.updatedHoursAgo)
+        : hoursAgo(t.createdHoursAgo);
+
+    return {
+      id: t.id,
+      title: t.title,
+      note: t.note,
+      assigneeId: t.assigneeId,
+      createdById: t.createdById,
+      bucket: t.bucket,
+      isDone: t.isDone,
+      isInFocus: Boolean(t.isInFocus),
+      sortOrder: t.sortOrder,
+      dueDate:
+        typeof t.dueDateDaysOffset === "number"
+          ? daysFromToday(t.dueDateDaysOffset)
+          : undefined,
+      subtasks: t.subtasks.map((st) => ({
+        id: st.id,
+        taskId: t.id,
+        title: st.title,
+        isDone: st.isDone,
+        sortOrder: st.sortOrder,
+        createdAt: hoursAgo(st.createdHoursAgo),
+        completedAt:
+          typeof st.completedHoursAgo === "number"
+            ? hoursAgo(st.completedHoursAgo)
+            : undefined,
+      })),
+      updates: t.updates.map((u) => ({
+        id: u.id,
+        taskId: t.id,
+        authorId: u.authorId,
+        text: u.text,
+        createdAt: hoursAgo(u.createdHoursAgo),
+      })),
+      createdAt: hoursAgo(t.createdHoursAgo),
+      updatedAt,
+      completedAt,
+    };
+  });
 
   return {
     schemaVersion: 1,
     members,
     tasks,
-    lastCreatorId: "m_girish",
+    lastCreatorId: raw.lastCreatorId || members[0]?.id || "",
   };
 }
 
@@ -307,11 +290,10 @@ export function formatRelativeTime(iso: string): string {
 
 export function formatDueDate(dateStr?: string): string {
   if (!dateStr) return "No due date";
-  const today = new Date();
-  const todayStr = today.toISOString().slice(0, 10);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(today.getDate() + 1);
-  const tomorrowStr = tomorrow.toISOString().slice(0, 10);
+  const todayStr = toLocalDateKey(new Date());
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowStr = toLocalDateKey(tomorrow);
   if (dateStr === todayStr) return "Today";
   if (dateStr === tomorrowStr) return "Tomorrow";
   const parsed = new Date(`${dateStr}T00:00:00`);
@@ -321,7 +303,7 @@ export function formatDueDate(dateStr?: string): string {
 
 export function isOverdue(dateStr?: string): boolean {
   if (!dateStr) return false;
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = toLocalDateKey(new Date());
   return dateStr < todayStr;
 }
 
@@ -341,8 +323,9 @@ function currentTimestampLabel(): string {
 export function formatWhatsAppForTask(task: TeamTask, members: TeamMember[]): string {
   const owner = memberNameById(members, task.assigneeId);
   const creator = memberNameById(members, task.createdById);
+  const focusTag = !task.isDone && task.isInFocus ? " [IN FOCUS]" : "";
   const lines: string[] = [
-    `*${task.title}*`,
+    `*${task.title}*${focusTag}`,
     `Updated: ${currentTimestampLabel()}`,
   ];
   if (task.dueDate) {
@@ -373,7 +356,7 @@ export function formatWhatsAppForPerson(
 ): string {
   const mine = tasks
     .filter((t) => t.bucket === "active" && !t.isDone && t.assigneeId === member.id)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
+    .sort(compareTaskPriority);
 
   const lines: string[] = [
     `*${member.name} — Task List*`,
@@ -387,11 +370,12 @@ export function formatWhatsAppForPerson(
   }
 
   mine.forEach((t, idx) => {
+    const focusTag = t.isInFocus ? "[FOCUS] " : "";
     const doneSub = t.subtasks.filter((s) => s.isDone).length;
     const subTag = t.subtasks.length > 0 ? ` (${doneSub}/${t.subtasks.length} done)` : "";
     const dueTag = t.dueDate ? ` | Due: ${formatDueDate(t.dueDate)}` : " | Due: Not set";
     const by = memberNameById(members, t.createdById);
-    lines.push(`${idx + 1}. *${t.title}*${subTag}`);
+    lines.push(`${idx + 1}. ${focusTag}*${t.title}*${subTag}`);
     lines.push(`   By: ${by}${dueTag}`);
     if (t.subtasks.length > 0) {
       t.subtasks
@@ -417,17 +401,18 @@ export function formatWhatsAppFullSummary(members: TeamMember[], tasks: TeamTask
   for (const m of members) {
     const mine = active
       .filter((t) => t.assigneeId === m.id)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
+      .sort(compareTaskPriority);
     if (mine.length === 0) {
       freeNames.push(m.name);
       continue;
     }
     lines.push(`*${m.name}* (${mine.length})`);
     mine.forEach((t, idx) => {
+      const focusTag = t.isInFocus ? "[FOCUS] " : "";
       const doneSub = t.subtasks.filter((s) => s.isDone).length;
       const subTag = t.subtasks.length > 0 ? ` [${doneSub}/${t.subtasks.length}]` : "";
       const dueTag = t.dueDate ? ` (Due: ${formatDueDate(t.dueDate)})` : "";
-      lines.push(`  ${idx + 1}. ${t.title}${subTag}${dueTag}`);
+      lines.push(`  ${idx + 1}. ${focusTag}${t.title}${subTag}${dueTag}`);
     });
     lines.push("");
   }
