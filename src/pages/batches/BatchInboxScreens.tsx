@@ -1,21 +1,40 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   ArrowLeft,
+  Bot,
   Check,
   CheckCheck,
   ChevronRight,
   Link2,
+  Lock,
   MessageSquare,
   Paperclip,
   Search,
   Send,
+  ShieldCheck,
   Users,
   X,
 } from "lucide-react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { BackLink, PageHeader, StatusBadge } from "@/components/ui/Primitives";
 import { useLmsStore } from "@/data/mockDb";
+import mockTelegramInboxRaw from "@/data/mockTelegramInbox.json";
+import type { TelegramInboxDataset, TelegramLearnerThread } from "@/types/telegramInbox";
 import { v2Api } from "@/lib/v2Api";
+
+const mockTelegramInbox = mockTelegramInboxRaw as unknown as TelegramInboxDataset;
+
+function getTelegramThreadForStudent(
+  studentId: string,
+  batchId?: string
+): TelegramLearnerThread | undefined {
+  return (
+    mockTelegramInbox.threads.find(
+      (t) => t.studentId === studentId && (!batchId || t.batchId === batchId)
+    ) || mockTelegramInbox.threads.find((t) => t.studentId === studentId)
+  );
+}
 
 function getInitials(name: string): string {
   return (
@@ -451,9 +470,13 @@ export const InboxStudentsListScreen: React.FC = () => {
 
 export const StudentMessageScreen: React.FC = () => {
   const { batchId, studentId } = useParams<{ batchId: string; studentId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { batches, students, messages, sendChatMessage, markThreadRead, persona, masqueradeMentorId, isMockMode } = useLmsStore();
   const isAdmin = persona === "admin";
   const isReadOnlyMasquerade = Boolean(masqueradeMentorId);
+  const [mentorTab, setMentorTab] = useState<"mentor" | "telegram">(
+    searchParams.get("view") === "telegram" ? "telegram" : "mentor"
+  );
   const [channelTab, setChannelTab] = useState<"all" | "mentor" | "admin">("all");
   const [replyChannel, setReplyChannel] = useState<"mentor" | "admin">("mentor");
   const [text, setText] = useState("");
@@ -461,7 +484,20 @@ export const StudentMessageScreen: React.FC = () => {
   const [showAttachment, setShowAttachment] = useState(false);
   const [tgLinkModalOpen, setTgLinkModalOpen] = useState(false);
   const [tgLinkToast, setTgLinkToast] = useState<string | null>(null);
+  const [liveTgData, setLiveTgData] = useState<{
+    loading: boolean;
+    error: string | null;
+    telegramVerified: boolean;
+    telegramHandle: string | null;
+    messages: any[];
+  }>({ loading: false, error: null, telegramVerified: false, telegramHandle: null, messages: [] });
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const viewParam = searchParams.get("view");
+    if (viewParam === "telegram") setMentorTab("telegram");
+    else if (viewParam === "mentor") setMentorTab("mentor");
+  }, [searchParams]);
 
   useEffect(() => {
     if (!tgLinkToast) return;
@@ -471,7 +507,49 @@ export const StudentMessageScreen: React.FC = () => {
 
   const batch = batches.find((b) => b.id === batchId);
   const student = students.find((s) => s.id === studentId);
+  const isTelegramReadOnlyView = !isAdmin && mentorTab === "telegram";
   const effectiveTab = isAdmin ? channelTab : "mentor";
+
+  const tgThread = useMemo(
+    () => (student && isMockMode ? getTelegramThreadForStudent(student.id, batch?.id) : undefined),
+    [student, batch?.id, isMockMode]
+  );
+
+  useEffect(() => {
+    if (isAdmin || isMockMode || !batch?.id || !student?.id || mentorTab !== "telegram") return;
+    let cancelled = false;
+    setLiveTgData((prev) => ({ ...prev, loading: true, error: null }));
+    v2Api
+      .getStudentTelegramMessages(batch.id, student.id)
+      .then((res) => {
+        if (cancelled) return;
+        setLiveTgData({
+          loading: false,
+          error: null,
+          telegramVerified: Boolean(res.telegramVerified),
+          telegramHandle: res.telegramHandle || null,
+          messages: Array.isArray(res.messages) ? res.messages : [],
+        });
+      })
+      .catch((err: any) => {
+        if (cancelled) return;
+        setLiveTgData({
+          loading: false,
+          error: err?.message || "Failed to load Telegram / Admin messages.",
+          telegramVerified: false,
+          telegramHandle: null,
+          messages: [],
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, isMockMode, batch?.id, student?.id, mentorTab]);
+
+  const tgMessages = useMemo(() => {
+    const src = isMockMode ? tgThread?.messages || [] : liveTgData.messages;
+    return [...src].sort((a, b) => String(a.sentAt || "").localeCompare(String(b.sentAt || "")));
+  }, [isMockMode, tgThread, liveTgData.messages]);
 
   const thread = useMemo(
     () =>
@@ -495,15 +573,16 @@ export const StudentMessageScreen: React.FC = () => {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [thread.length]);
+  }, [thread.length, tgMessages.length, mentorTab]);
 
   useEffect(() => {
-    // NEVER mark Mentor Chat messages as read when Admin or masquerading as Mentor.
-    if (isAdmin || isReadOnlyMasquerade) return;
+    // NEVER mark Mentor Chat messages as read when Admin, masquerading as Mentor,
+    // or viewing the read-only Telegram / Admin section.
+    if (isAdmin || isReadOnlyMasquerade || isTelegramReadOnlyView) return;
     if (batch?.id && student?.id) {
       markThreadRead(batch.id, student.id, "mentor");
     }
-  }, [batch?.id, student?.id, thread.length, isAdmin, isReadOnlyMasquerade, markThreadRead]);
+  }, [batch?.id, student?.id, thread.length, isAdmin, isReadOnlyMasquerade, isTelegramReadOnlyView, markThreadRead]);
 
   if (isAdmin) {
     const params = new URLSearchParams();
@@ -581,7 +660,7 @@ export const StudentMessageScreen: React.FC = () => {
           </div>
         </Link>
 
-        {!student.telegramVerified && !isReadOnlyMasquerade && (
+        {!student.telegramVerified && !isReadOnlyMasquerade && !isTelegramReadOnlyView && (
           <button
             type="button"
             onClick={() => setTgLinkModalOpen(true)}
@@ -592,6 +671,51 @@ export const StudentMessageScreen: React.FC = () => {
             <span className="hidden sm:inline">Send Telegram Link</span>
             <span className="sm:hidden">TG Link</span>
           </button>
+        )}
+
+        {!isAdmin && (
+          <div className="hidden sm:flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setMentorTab("mentor");
+                setSearchParams({}, { replace: true });
+              }}
+              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                mentorTab === "mentor"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Mentor Chat
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMentorTab("telegram");
+                setSearchParams({ view: "telegram" }, { replace: true });
+              }}
+              className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
+                mentorTab === "telegram"
+                  ? "bg-violet-600 text-white shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Lock className="h-3 w-3" />
+              Telegram / Admin
+              {tgMessages.length > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-0.2 font-mono text-[9px] ${
+                    mentorTab === "telegram"
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-200 text-slate-700"
+                  }`}
+                >
+                  {tgMessages.length}
+                </span>
+              )}
+            </button>
+          </div>
         )}
 
         {isAdmin && (
@@ -622,6 +746,41 @@ export const StudentMessageScreen: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Mobile Mentor Channel Bar */}
+      {!isAdmin && (
+        <div className="flex sm:hidden items-center gap-1.5 border-b border-slate-100 bg-slate-50/70 px-3 py-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setMentorTab("mentor");
+              setSearchParams({}, { replace: true });
+            }}
+            className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+              mentorTab === "mentor"
+                ? "bg-indigo-600 text-white"
+                : "border border-slate-200 bg-white text-slate-600"
+            }`}
+          >
+            Mentor Chat
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMentorTab("telegram");
+              setSearchParams({ view: "telegram" }, { replace: true });
+            }}
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold ${
+              mentorTab === "telegram"
+                ? "bg-violet-600 text-white"
+                : "border border-slate-200 bg-white text-slate-600"
+            }`}
+          >
+            <Lock className="h-3 w-3" />
+            Telegram / Admin ({tgMessages.length})
+          </button>
+        </div>
+      )}
 
       {/* Mobile Admin Channel Bar */}
       {isAdmin && (
@@ -654,7 +813,115 @@ export const StudentMessageScreen: React.FC = () => {
 
       {/* Scrollable Message Feed */}
       <div className="flex-1 overflow-y-auto bg-slate-100/80 px-3 py-4 sm:px-5 space-y-2">
-        {thread.length === 0 ? (
+        {isTelegramReadOnlyView ? (
+          !isMockMode && liveTgData.loading ? (
+            <div className="flex h-full flex-col items-center justify-center text-center px-6 py-12">
+              <p className="text-sm font-medium text-slate-600">Loading Telegram / Admin messages…</p>
+            </div>
+          ) : !isMockMode && liveTgData.error ? (
+            <div className="flex h-full flex-col items-center justify-center text-center px-6 py-12">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-500 shadow-sm border border-rose-200 mb-3">
+                <AlertCircle className="h-5 w-5" />
+              </div>
+              <p className="text-sm font-semibold text-slate-800">Could not load messages</p>
+              <p className="mt-1 max-w-xs text-xs text-rose-600">{liveTgData.error}</p>
+            </div>
+          ) : tgMessages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-center px-6 py-12">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-violet-500 shadow-sm border border-slate-200 mb-3">
+                <MessageSquare className="h-5 w-5" />
+              </div>
+              <p className="text-sm font-semibold text-slate-800">No Telegram / Admin messages</p>
+              <p className="mt-1 max-w-xs text-xs text-slate-500">
+                No messages have been exchanged with Admin or Unisole Bot on Telegram for {student.name} yet.
+              </p>
+            </div>
+          ) : (
+            tgMessages.map((msg) => {
+              const isStudent = msg.senderRole === "STUDENT";
+              const isBot = msg.senderRole === "BOT";
+              const dateLabel = formatMessageDate(msg.sentAt, msg.sentAt);
+              const showDate = dateLabel !== lastDateLabel;
+              lastDateLabel = dateLabel;
+              const timeLabel = formatMessageTime(msg.sentAt, msg.sentAt);
+
+              return (
+                <React.Fragment key={msg.id}>
+                  {showDate && (
+                    <div className="flex justify-center py-2">
+                      <span className="rounded-full border border-slate-200/80 bg-white/90 px-3 py-0.5 text-[10px] font-medium text-slate-500 shadow-sm">
+                        {dateLabel}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className={`flex ${isStudent ? "justify-start" : "justify-end"}`}>
+                    <div
+                      className={`max-w-[82%] sm:max-w-[70%] px-3.5 py-2 shadow-sm ${
+                        isStudent
+                          ? "rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white text-slate-900"
+                          : isBot
+                            ? "rounded-2xl rounded-tr-sm border border-sky-200 bg-sky-50 text-slate-900"
+                            : "rounded-2xl rounded-tr-sm bg-violet-600 text-white"
+                      }`}
+                    >
+                      <p
+                        className={`mb-0.5 inline-flex items-center gap-1 text-[10px] font-semibold ${
+                          isStudent
+                            ? "text-indigo-600"
+                            : isBot
+                              ? "text-sky-700"
+                              : "text-violet-100"
+                        }`}
+                      >
+                        {isBot ? (
+                          <Bot className="h-3 w-3" />
+                        ) : !isStudent ? (
+                          <ShieldCheck className="h-3 w-3" />
+                        ) : null}
+                        {msg.senderName}
+                        <span className="font-normal opacity-80">
+                          · {isStudent ? "Telegram" : isBot ? "Automated Bot" : "Admin"}
+                        </span>
+                      </p>
+
+                      <p className="text-[13.5px] leading-relaxed whitespace-pre-wrap break-words">
+                        {msg.text}
+                      </p>
+
+                      {msg.deliveryError && (
+                        <p className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-medium text-rose-700">
+                          <AlertCircle className="h-3 w-3" />
+                          {msg.deliveryError}
+                        </p>
+                      )}
+
+                      <div
+                        className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] ${
+                          isStudent
+                            ? "text-slate-400"
+                            : isBot
+                              ? "text-sky-600"
+                              : "text-violet-100/90"
+                        }`}
+                      >
+                        <span className="font-mono tabular-nums">{timeLabel}</span>
+                        {!isStudent &&
+                          (msg.status === "read" ? (
+                            <CheckCheck className={`h-3.5 w-3.5 ${isBot ? "text-sky-500" : "text-sky-200"}`} strokeWidth={2.5} />
+                          ) : msg.status === "delivered" ? (
+                            <CheckCheck className="h-3.5 w-3.5 opacity-75" strokeWidth={2.25} />
+                          ) : (
+                            <Check className="h-3.5 w-3.5 opacity-75" strokeWidth={2.25} />
+                          ))}
+                      </div>
+                    </div>
+                  </div>
+                </React.Fragment>
+              );
+            })
+          )
+        ) : thread.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center px-6 py-12">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-indigo-500 shadow-sm border border-slate-200 mb-3">
               <MessageSquare className="h-5 w-5" />
@@ -754,7 +1021,25 @@ export const StudentMessageScreen: React.FC = () => {
       </div>
 
       {/* Pinned Standard Bottom Composer */}
-      {isReadOnlyMasquerade ? (
+      {isTelegramReadOnlyView ? (
+        <div className="flex items-center justify-center gap-2 border-t border-violet-200 bg-violet-50 px-4 py-3 text-center text-xs font-medium text-violet-800 shrink-0">
+          <Lock className="h-3.5 w-3.5 shrink-0 text-violet-600" />
+          <span>
+            Read-only view — showing Telegram, Bot &amp; Admin messages for {student.name}. Switch to{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setMentorTab("mentor");
+                setSearchParams({}, { replace: true });
+              }}
+              className="font-semibold underline hover:text-violet-950"
+            >
+              Mentor Chat
+            </button>{" "}
+            to reply.
+          </span>
+        </div>
+      ) : isReadOnlyMasquerade ? (
         <div className="border-t border-amber-200 bg-amber-50 px-4 py-3 text-center text-xs font-medium text-amber-800 shrink-0">
           Read-only view — only the assigned mentor can reply or mark Mentor Chat messages as seen.
         </div>

@@ -1348,13 +1348,45 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     input: { title: string; date: string; time: string; durationMins: number; classLink?: string; videoUrl?: string; description?: string; autoCreateMeet?: boolean; hostEmail?: string; meetMeta?: any }
   ): Promise<Lecture> => {
     const cleanClassLink = input.classLink?.trim() || undefined;
+    const combineDateAndTimeToIso = (dateStr?: string, timeStr?: string): string | undefined => {
+      const cleanDate = String(dateStr || "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) return undefined;
+      const rawTime = String(timeStr || "").trim();
+      let hh = 18;
+      let mm = 0;
+      const m12 = rawTime.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+      const m24 = rawTime.match(/^(\d{1,2}):(\d{2})$/);
+      if (m12) {
+        let h = parseInt(m12[1], 10);
+        const min = parseInt(m12[2] || "0", 10);
+        const mer = m12[3].toLowerCase();
+        if (mer === "pm" && h < 12) h += 12;
+        if (mer === "am" && h === 12) h = 0;
+        if (h >= 0 && h <= 23 && min >= 0 && min <= 59) {
+          hh = h;
+          mm = min;
+        }
+      } else if (m24) {
+        const h = parseInt(m24[1], 10);
+        const min = parseInt(m24[2], 10);
+        if (h >= 0 && h <= 23 && min >= 0 && min <= 59) {
+          hh = h;
+          mm = min;
+        }
+      }
+      const d = new Date(`${cleanDate}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`);
+      return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+    };
     if (!USE_MOCK_DATA) {
+      const scheduledAt = combineDateAndTimeToIso(input.date, input.time);
       const res = await v2Api.createLecture(batchId, {
         title: input.title.trim(),
         classLink: cleanClassLink,
         videoUrl: input.videoUrl?.trim() || undefined,
         durationMinutes: input.durationMins,
         date: input.date || undefined,
+        time: input.time?.trim() || undefined,
+        scheduledAt,
         description: input.description?.trim() || undefined,
         autoCreateMeet: input.autoCreateMeet,
         hostEmail: input.hostEmail?.trim() || undefined,
@@ -1397,13 +1429,18 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const clean = videoUrl?.trim() || "";
     if (!USE_MOCK_DATA) {
       const res = await v2Api.updateLectureVideoUrl(batchId, lectureId, clean || null);
-      const nextUrl = res.lecture?.videoUrl ? String(res.lecture.videoUrl) : "";
       setLectures((prev) =>
-        prev.map((l) =>
-          l.id === lectureId
-            ? { ...l, videoUrl: nextUrl || undefined, status: nextUrl ? "completed" : "scheduled" }
-            : l
-        )
+        prev.map((l) => {
+          if (l.id !== lectureId) return l;
+          if (res.lecture) {
+            const mapped = mapApiLecture(
+              { ...res.lecture, hasTranscript: l.hasTranscript, meetMeta: l.meetMeta },
+              batchId
+            );
+            return { ...l, videoUrl: mapped.videoUrl, status: mapped.status };
+          }
+          return { ...l, videoUrl: clean || undefined, status: clean ? "completed" : l.status };
+        })
       );
       return;
     }
