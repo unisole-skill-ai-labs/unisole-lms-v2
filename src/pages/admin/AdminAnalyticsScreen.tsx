@@ -5,14 +5,11 @@ import {
   Clock,
   Download,
   FileText,
-  Globe,
   Laptop,
   LogIn,
   MessageSquare,
   MousePointerClick,
-  Radio,
   Search,
-  ShieldAlert,
   Smartphone,
   Tablet,
   UserCheck,
@@ -28,8 +25,8 @@ import {
   TopPagesCard,
   formatDuration,
 } from "@/components/analytics/AnalyticsCharts";
-import { ObservabilityPanel } from "@/components/analytics/ObservabilityPanel";
-import { ActivityTimelinePanel } from "@/components/analytics/ActivityTimelinePanel";
+import { UnifiedLogsPanel } from "@/components/analytics/UnifiedLogsPanel";
+import { Person360Drawer } from "@/components/analytics/Person360Drawer";
 import { useLmsStore } from "@/data/mockDb";
 import {
   API_BASE,
@@ -40,7 +37,7 @@ import {
   type AnalyticsUserTimelineResponse,
 } from "@/lib/v2Api";
 
-type ViewTab = "overview" | "students" | "mentors" | "observability" | "activity";
+type ViewTab = "overview" | "people" | "logs";
 type EventFilterPill = "all" | "auth" | "learning" | "click" | "communication" | "navigation";
 
 function formatRelative(iso: string | null | undefined): string {
@@ -55,18 +52,6 @@ function formatRelative(iso: string | null | undefined): string {
   const diffDay = Math.floor(diffHr / 24);
   if (diffDay < 30) return `${diffDay}d ago`;
   return new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-}
-
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("en-IN", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function DeviceIcon({ type }: { type: string | null | undefined }) {
@@ -265,8 +250,8 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
   const [days, setDays] = useState<number>(14);
   const [batchId, setBatchId] = useState<string>("");
   const [tab, setTab] = useState<ViewTab>(initialTab);
-  const [activityUserId, setActivityUserId] = useState<string>("");
-  const [activitySessionId, setActivitySessionId] = useState<string | null>(null);
+  const [peopleRole, setPeopleRole] = useState<"ALL" | "STUDENT" | "MENTOR">("ALL");
+  const [personSessionId, setPersonSessionId] = useState<string | null>(null);
   const [globalSearch, setGlobalSearch] = useState<string>("");
   const [searchOpen, setSearchOpen] = useState<boolean>(false);
 
@@ -292,11 +277,11 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
   // User timeline drawer
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [selectedUserSummary, setSelectedUserSummary] = useState<AnalyticsUserRow | null>(null);
-  const [timeline, setTimeline] = useState<AnalyticsUserTimelineResponse | null>(null);
-  const [timelineLoading, setTimelineLoading] = useState(false);
-  const [eventFilter, setEventFilter] = useState<EventFilterPill>("all");
+  const [, setTimeline] = useState<AnalyticsUserTimelineResponse | null>(null);
+  const [, setTimelineLoading] = useState(false);
+  const [, setEventFilter] = useState<EventFilterPill>("all");
 
-  const effectiveRole = tab === "students" ? "STUDENT" : tab === "mentors" ? "MENTOR" : "ALL";
+  const effectiveRole = tab === "people" ? peopleRole : "ALL";
 
   const loadData = useCallback(async (opts?: { silent?: boolean }) => {
     const silent = Boolean(opts?.silent);
@@ -618,8 +603,7 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
   const visibleUsers = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
     return allUsers.filter((u) => {
-      if (tab === "students" && u.role !== "STUDENT") return false;
-      if (tab === "mentors" && u.role !== "MENTOR") return false;
+      if (tab === "people" && peopleRole !== "ALL" && u.role !== peopleRole) return false;
       if (!q) return true;
       return (
         u.name.toLowerCase().includes(q) ||
@@ -627,13 +611,7 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
         u.phone.includes(q)
       );
     });
-  }, [allUsers, tab, globalSearch]);
-
-  const filteredTimelineEvents = useMemo(() => {
-    const list = timeline?.events || [];
-    if (eventFilter === "all") return list;
-    return list.filter((ev) => ev.eventCategory === eventFilter);
-  }, [timeline, eventFilter]);
+  }, [allUsers, tab, peopleRole, globalSearch]);
 
   const totalDeviceSessions = useMemo(
     () => (overview?.devices.byType || []).reduce((acc, d) => acc + d.sessions, 0) || 1,
@@ -777,24 +755,20 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+        <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-0.5">
           {([
             { id: "overview", label: "Overview" },
-            { id: "students", label: "Students" },
-            { id: "mentors", label: "Mentors" },
-            { id: "observability", label: "Errors & API (Rollbar)" },
-            { id: "activity", label: "Activity" },
+            { id: "people", label: "People" },
+            { id: "logs", label: "Logs & Errors" },
           ] as const).map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
+              className={`rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 tab === t.id
-                  ? t.id === "observability"
+                  ? t.id === "logs"
                     ? "bg-rose-600 text-white shadow-sm"
-                    : t.id === "activity"
-                    ? "bg-indigo-600 text-white shadow-sm"
                     : "bg-white text-slate-900 shadow-sm"
                   : "text-slate-500 hover:text-slate-700"
               }`}
@@ -805,26 +779,19 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
         </div>
       </div>
 
-      {tab === "observability" && (
-        <ObservabilityPanel
+      {tab === "logs" && (
+        <UnifiedLogsPanel
           isMockMode={isMockMode}
-          onOpenUserActivity={(uid, sid) => {
-            setActivityUserId(uid);
-            setActivitySessionId(sid || null);
-            setTab("activity");
+          days={days}
+          onOpenPerson={(uid, sid) => {
+            setSelectedUserId(uid);
+            setSelectedUserSummary(allUsers.find((u) => u.userId === uid) || null);
+            setPersonSessionId(sid || null);
           }}
         />
       )}
 
-      {tab === "activity" && (
-        <ActivityTimelinePanel
-          isMockMode={isMockMode}
-          initialUserId={activityUserId}
-          initialSessionId={activitySessionId}
-        />
-      )}
-
-      {tab !== "observability" && tab !== "activity" && (
+      {tab !== "logs" && (
         <>
       {error && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700">
@@ -835,7 +802,7 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
       {/* KPI Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          label={tab === "students" ? "Active Students" : tab === "mentors" ? "Active Mentors" : "Active Users"}
+          label={tab === "people" && peopleRole === "STUDENT" ? "Active Students" : tab === "people" && peopleRole === "MENTOR" ? "Active Mentors" : "Active Users"}
           value={overview?.kpis.activeUsers ?? 0}
           hint={`${overview?.kpis.activeStudents ?? 0} students · ${overview?.kpis.activeMentors ?? 0} mentors`}
           icon={<Users className="h-5 w-5" />}
@@ -1056,78 +1023,120 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
           </div>
         </div>
       ) : (
-        /* Students OR Mentors Table (identical rich format for both!) */
+        /* Unified People Directory (Students & Mentors in ONE searchable table with API & Error counts!) */
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
-            <h3 className="text-sm font-semibold text-slate-900">
-              {tab === "students" ? "Student Activity Report" : "Mentor Activity Report"} ({visibleUsers.length})
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3">
+            <div className="flex items-center gap-3">
+              <h3 className="text-sm font-semibold text-slate-900">
+                People ({visibleUsers.length})
+              </h3>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {([
+                  { id: "ALL", label: "All" },
+                  { id: "STUDENT", label: "Students" },
+                  { id: "MENTOR", label: "Mentors" },
+                ] as const).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setPeopleRole(r.id)}
+                    className={`rounded px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                      peopleRole === r.id
+                        ? "bg-white text-slate-900 shadow-sm"
+                        : "text-slate-500 hover:text-slate-700"
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <span className="text-[11px] text-slate-400">
-              Click &ldquo;View Full Activity&rdquo; for device specs, clicks & timeline
+              Click any person for complete 360° Pages, Clicks, API & Errors timeline
             </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-slate-500">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">{tab === "students" ? "Student" : "Mentor"}</th>
-                  <th className="px-4 py-3 font-semibold">Last Device</th>
+                  <th className="px-4 py-3 font-semibold">Person</th>
+                  <th className="px-4 py-3 font-semibold">Device</th>
                   <th className="px-4 py-3 font-semibold text-right">Sessions</th>
-                  <th className="px-4 py-3 font-semibold text-right">Logins</th>
-                  <th className="px-4 py-3 font-semibold text-right">Page Views</th>
-                  <th className="px-4 py-3 font-semibold text-right">Clicks</th>
-                  <th className="px-4 py-3 font-semibold text-right">Activities</th>
+                  <th className="px-4 py-3 font-semibold text-right">Views / Clicks</th>
+                  <th className="px-4 py-3 font-semibold text-right">API Calls</th>
+                  <th className="px-4 py-3 font-semibold text-right">Errors</th>
                   <th className="px-4 py-3 font-semibold text-right">Last Seen</th>
-                  <th className="px-4 py-3 font-semibold text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {visibleUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="px-4 py-10 text-center text-slate-400">
-                      No {tab} matched your filter.
+                    <td colSpan={7} className="px-4 py-10 text-center text-slate-400">
+                      No people matched your filter.
                     </td>
                   </tr>
                 ) : (
-                  visibleUsers.map((u) => (
-                    <tr key={u.userId} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3">
-                        <p className="font-semibold text-slate-900">{u.name}</p>
-                        <p className="text-[11px] text-slate-500">{u.email || u.phone}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        {u.lastDeviceType ? (
-                          <div className="flex items-center gap-1.5 text-slate-700">
-                            <DeviceIcon type={u.lastDeviceType} />
-                            <span>
-                              {u.lastOs || "Unknown"} · {u.lastBrowser || "Unknown"}
+                  visibleUsers.map((u) => {
+                    const errTotal = (u.errorCount || 0) + (u.apiErrorCount || 0);
+                    return (
+                      <tr
+                        key={u.userId}
+                        onClick={() => {
+                          setSelectedUserId(u.userId);
+                          setSelectedUserSummary(u);
+                          setPersonSessionId(null);
+                        }}
+                        className="cursor-pointer transition hover:bg-indigo-50/40"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <p className="font-semibold text-slate-900">{u.name}</p>
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                u.role === "MENTOR"
+                                  ? "bg-violet-50 text-violet-700"
+                                  : "bg-sky-50 text-sky-700"
+                              }`}
+                            >
+                              {u.role}
                             </span>
                           </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono">{u.sessionCount}</td>
-                      <td className="px-4 py-3 text-right font-mono">{u.loginCount}</td>
-                      <td className="px-4 py-3 text-right font-mono">{u.pageViewCount}</td>
-                      <td className="px-4 py-3 text-right font-mono">{u.clickCount}</td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-indigo-700">
-                        {u.activityCount}
-                      </td>
-                      <td className="px-4 py-3 text-right text-slate-500">
-                        {formatRelative(u.lastSeenAt)}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openTimeline(u)}
-                          className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
-                        >
-                          View Full Activity
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                          <p className="text-[11px] text-slate-500">{u.email || u.phone}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          {u.lastDeviceType ? (
+                            <div className="flex items-center gap-1.5 text-slate-700">
+                              <DeviceIcon type={u.lastDeviceType} />
+                              <span>
+                                {u.lastOs || "Unknown"} · {u.lastBrowser || "Unknown"}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono">{u.sessionCount}</td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-600">
+                          {u.pageViewCount} <span className="text-slate-300">/</span> {u.clickCount}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-slate-800">
+                          {u.apiCallCount || 0}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono">
+                          {errTotal > 0 ? (
+                            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                              {errTotal}
+                            </span>
+                          ) : (
+                            <span className="text-slate-300">0</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right text-slate-500">
+                          {formatRelative(u.lastSeenAt)}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -1137,194 +1146,22 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
         </>
       )}
 
-      {/* Individual User Activity Timeline Drawer */}
+      {/* Unified Person 360° Inspector Drawer (replaces old basic drawer) */}
       {selectedUserId && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]"
-          onClick={() => setSelectedUserId(null)}
-        >
-          <div
-            className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-base font-bold text-slate-900">
-                    {timeline?.user?.name || selectedUserSummary?.name || "User Timeline"}
-                  </h2>
-                  <StatusBadge
-                    label={timeline?.user?.role || selectedUserSummary?.role || "USER"}
-                    tone={
-                      (timeline?.user?.role || selectedUserSummary?.role) === "MENTOR"
-                        ? "violet"
-                        : "info"
-                    }
-                  />
-                </div>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {timeline?.user?.email || selectedUserSummary?.email || ""}{" "}
-                  {(timeline?.user?.phone || selectedUserSummary?.phone) &&
-                    `· ${timeline?.user?.phone || selectedUserSummary?.phone}`}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedUserId(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-5 space-y-5">
-              {/* Summary Strip */}
-              {selectedUserSummary && (
-                <div className="grid grid-cols-5 gap-2">
-                  {[
-                    { label: "Sessions", val: selectedUserSummary.sessionCount },
-                    { label: "Logins", val: selectedUserSummary.loginCount },
-                    { label: "Views", val: selectedUserSummary.pageViewCount },
-                    { label: "Clicks", val: selectedUserSummary.clickCount },
-                    { label: "Activities", val: selectedUserSummary.activityCount },
-                  ].map((item) => (
-                    <div
-                      key={item.label}
-                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-center"
-                    >
-                      <p className="text-base font-bold text-slate-900">{item.val}</p>
-                      <p className="text-[10px] text-slate-500">{item.label}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {timelineLoading ? (
-                <p className="py-10 text-center text-xs text-slate-400">Loading timeline...</p>
-              ) : (
-                <>
-                  {/* Recent Sessions & Devices */}
-                  <div>
-                    <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      Recent Sessions & Devices ({timeline?.sessions.length || 0})
-                    </h3>
-                    <div className="space-y-2">
-                      {(timeline?.sessions || []).map((s) => (
-                        <div
-                          key={s.id}
-                          className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs space-y-1"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1.5 font-semibold text-slate-800">
-                              <DeviceIcon type={s.deviceType} />
-                              {s.os || "Unknown"} · {s.browser || "Unknown"}
-                              {s.screenSize ? ` (${s.screenSize})` : ""}
-                            </span>
-                            {s.isImpersonation && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
-                                <ShieldAlert className="h-3 w-3" />
-                                Impersonated
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                            <span className="inline-flex items-center gap-1">
-                              <Globe className="h-3 w-3" />
-                              {s.ip || "Unknown IP"}
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="h-3 w-3" />
-                              {formatDateTime(s.startedAt)}
-                            </span>
-                            <span>{s.eventCount} events</span>
-                          </div>
-                        </div>
-                      ))}
-                      {(timeline?.sessions || []).length === 0 && (
-                        <p className="text-xs text-slate-400">No sessions recorded yet.</p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Filterable Activity Timeline */}
-                  <div>
-                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        Activity Timeline ({filteredTimelineEvents.length})
-                      </h3>
-                      <div className="flex flex-wrap items-center gap-1">
-                        {([
-                          { key: "all", label: "All" },
-                          { key: "auth", label: "Logins" },
-                          { key: "learning", label: "Learning" },
-                          { key: "click", label: "Clicks" },
-                          { key: "communication", label: "Messages" },
-                          { key: "navigation", label: "Pages" },
-                        ] as const).map((pill) => (
-                          <button
-                            key={pill.key}
-                            type="button"
-                            onClick={() => setEventFilter(pill.key)}
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-                              eventFilter === pill.key
-                                ? "bg-indigo-600 text-white"
-                                : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                            }`}
-                          >
-                            {pill.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
-                      {filteredTimelineEvents.map((ev) => (
-                        <div key={ev.id} className="flex items-start justify-between gap-3 px-3 py-2.5 text-xs">
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
-                              {ev.eventCategory === "communication" ? (
-                                <Radio className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                              ) : ev.eventCategory === "learning" ? (
-                                <BookOpen className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
-                              ) : ev.eventCategory === "click" ? (
-                                <MousePointerClick className="h-3.5 w-3.5 text-violet-500 shrink-0" />
-                              ) : null}
-                              <span className="font-mono font-semibold text-slate-800">
-                                {ev.eventName}
-                              </span>
-                              {ev.isImpersonation && (
-                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800">
-                                  ADMIN
-                                </span>
-                              )}
-                            </div>
-                            <p className="truncate text-[11px] text-slate-500">
-                              {ev.routePath || "—"}
-                              {ev.targetLabel ? ` · "${ev.targetLabel}"` : ""}
-                              {ev.metadata && typeof ev.metadata.title === "string"
-                                ? ` · ${ev.metadata.title}`
-                                : ""}
-                            </p>
-                          </div>
-                          <span className="shrink-0 font-mono text-[10px] text-slate-400">
-                            {formatDateTime(ev.occurredAt)}
-                          </span>
-                        </div>
-                      ))}
-                      {filteredTimelineEvents.length === 0 && (
-                        <p className="px-3 py-6 text-center text-xs text-slate-400">
-                          No events in this filter.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
+        <Person360Drawer
+          userId={selectedUserId}
+          userSummary={selectedUserSummary}
+          initialSessionId={personSessionId}
+          initialDays={days}
+          isMockMode={isMockMode}
+          onClose={() => {
+            setSelectedUserId(null);
+            setPersonSessionId(null);
+          }}
+        />
       )}
 
+      {/* Toast notification */}
       {toast && (
         <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900 px-4 py-2 text-xs font-medium text-white shadow-lg">
           {toast}
