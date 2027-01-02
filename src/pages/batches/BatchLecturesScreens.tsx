@@ -159,7 +159,12 @@ export const ScheduleNewLectureScreen: React.FC = () => {
   const batch = batches.find((b) => b.id === batchId);
 
   const [title, setTitle] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
+      now.getDate()
+    ).padStart(2, "0")}`;
+  });
   const [time, setTime] = useState("6:00 PM");
   const [durationMins, setDurationMins] = useState(75);
   const [classLink, setClassLink] = useState("");
@@ -711,19 +716,17 @@ export const LectureDetailsScreen: React.FC = () => {
             <Video className="h-4 w-4 text-slate-500" />
             <h3 className="text-sm font-semibold text-slate-900">Class Recording / Video Link</h3>
           </div>
-          {!editingLink && (
+          {!editingLink && lecture.videoUrl && (
             <div className="flex items-center gap-3">
-              {lecture.videoUrl && (
-                <button
-                  type="button"
-                  disabled={savingLink}
-                  onClick={() => void handleRemoveLink()}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-60"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Remove
-                </button>
-              )}
+              <button
+                type="button"
+                disabled={savingLink}
+                onClick={() => void handleRemoveLink()}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-60"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Remove
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -733,17 +736,8 @@ export const LectureDetailsScreen: React.FC = () => {
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
               >
-                {lecture.videoUrl ? (
-                  <>
-                    <Pencil className="h-3.5 w-3.5" />
-                    Edit Video Link
-                  </>
-                ) : (
-                  <>
-                    <Upload className="h-3.5 w-3.5" />
-                    Add Video Link →
-                  </>
-                )}
+                <Pencil className="h-3.5 w-3.5" />
+                Edit Video Link
               </button>
             </div>
           )}
@@ -797,7 +791,7 @@ export const LectureDetailsScreen: React.FC = () => {
           </div>
         ) : (
           <p className="text-sm text-slate-600">
-            No video link yet. Add the recording link after class — students will only see the video button once a link is added.
+            No recording yet. It will be added automatically from the Google Meet integration after class.
           </p>
         )}
       </div>
@@ -808,36 +802,27 @@ export const LectureDetailsScreen: React.FC = () => {
             <FileText className="h-4 w-4 text-slate-500" />
             <h3 className="text-sm font-semibold text-slate-900">Class Transcript</h3>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {lecture.hasTranscript ? (
-              <>
-                <Link
-                  to={`/batches/${batch.id}/lectures/${lecture.id}/transcript?edit=1`}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit Transcript
-                </Link>
-                <Link
-                  to={`/batches/${batch.id}/lectures/${lecture.id}/transcript`}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
-                >
-                  Open Viewer →
-                </Link>
-              </>
-            ) : (
+          {lecture.hasTranscript && (
+            <div className="flex flex-wrap items-center gap-3">
               <Link
                 to={`/batches/${batch.id}/lectures/${lecture.id}/transcript?edit=1`}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
               >
-                <Upload className="h-3.5 w-3.5" />
-                Add Transcript →
+                <Pencil className="h-3.5 w-3.5" />
+                Edit Transcript
               </Link>
-            )}
-          </div>
+              <Link
+                to={`/batches/${batch.id}/lectures/${lecture.id}/transcript`}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              >
+                Open Viewer →
+              </Link>
+            </div>
+          )}
         </div>
         <p className="text-sm text-slate-600">
-          {lecture.transcriptSummary || "No transcript yet. Click Add Transcript to paste or upload session notes."}
+          {lecture.transcriptSummary ||
+            "No transcript yet. It will be synced automatically from the Google Meet integration after class."}
         </p>
       </div>
     </div>
