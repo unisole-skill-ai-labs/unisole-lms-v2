@@ -6,6 +6,8 @@
 - Updated **Schedule New Lecture** to pre-generate an `OPEN` Google Meet link on form load (with `Edit` override; host account selector hidden).
 - Wired `Join Live Class` to silently auto-trigger the Playwright Host-Trigger Bot in the background (3-minute cooldown per lecture); removed manual `Trigger Host Bot` and `Sync Google Meet` buttons from the lecture header.
 - Fixed `prefers-reduced-motion` rule in `src/index.css` so `.animate-spin` loaders animate smoothly.
+- Added Google Drive `/preview` iframe embed and `Open in Drive` button in `src/components/lms/VideoPlayer.tsx`.
+- Backend (`unisole-engine`) auto-syncs finished Meet recordings/transcripts every 3 min (`meet-sync-worker.service.ts`) and grants view-only (`anyone`/`reader`) sharing automatically via DWD `drive` scope.
 
 ## Backend Endpoints Used (`unisole-engine`)
 - `GET /api/google-workspace/diagnostics`
