@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { AlertCircle, Home, RefreshCw } from "lucide-react";
+import { reportError } from "@/lib/telemetry";
 
 interface Props {
   children: ReactNode;
@@ -9,6 +10,7 @@ interface Props {
 interface State {
   hasError: boolean;
   error?: Error;
+  errorRefId?: string;
 }
 
 function isChunkLoadError(error?: Error): boolean {
@@ -34,6 +36,19 @@ export class ChunkErrorBoundary extends Component<Props, State> {
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Error caught by ChunkErrorBoundary:", error, errorInfo);
+    const isChunk = isChunkLoadError(error);
+    const errorRefId = reportError({
+      source: isChunk ? "chunk_load" : "error_boundary",
+      severity: "fatal",
+      error,
+      componentStack: errorInfo.componentStack || null,
+      metadata: {
+        boundary: "ChunkErrorBoundary",
+        homePath: this.props.homePath || "/",
+      },
+      immediate: true,
+    });
+    this.setState({ errorRefId });
   }
 
   private handleRetry = () => {
@@ -57,11 +72,16 @@ export class ChunkErrorBoundary extends Component<Props, State> {
           <h2 className="text-base font-semibold text-slate-900 mb-1">
             {isChunk ? "Unable to load page content" : "Something went wrong on this page"}
           </h2>
-          <p className="text-xs text-slate-500 max-w-sm mb-5 leading-relaxed">
+          <p className="text-xs text-slate-500 max-w-sm mb-3 leading-relaxed">
             {isChunk
               ? "A network interruption or updated version occurred. Please check your connection and tap reload to try again."
               : "An unexpected error occurred while rendering this view. You can reload or return to the dashboard."}
           </p>
+          {this.state.errorRefId && (
+            <p className="mb-4 rounded-md bg-slate-100 px-2.5 py-1 font-mono text-[10px] text-slate-500">
+              Ref: {this.state.errorRefId}
+            </p>
+          )}
           <div className="flex items-center justify-center gap-2.5">
             <button
               type="button"
