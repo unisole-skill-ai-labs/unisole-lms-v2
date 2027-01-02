@@ -79,7 +79,7 @@ flowchart LR
 - Batch Attendance Details Screen
 - Batch Student Performance Screen
 - Batch Lectures List Screen
-- Lecture Details Screen
+- Lecture Details Screen *(auto-synced recording & transcript from Google Meet; manual Add buttons removed when empty)*
 - Schedule New Lecture Screen *(live creation enabled)*
 - Batch Class Transcripts Screen
 - Full Transcript Viewer Screen *(versioned metadata, segment timestamps, local `.txt/.md/.vtt/.srt` upload & inline editor)*
@@ -98,7 +98,7 @@ flowchart LR
 - Log Entry Revision Note Screen
 - Inbox Screen *(2-channel visibility: Admin sees Mentor Doubts + Admin Support; Mentor sees only Mentor Doubts)*
 - Students List Screen
-- Student Message Screen *(channel filter + reply-channel selector for Admin; locked to Mentor channel for Mentor)*
+- Student Message Screen *(Mentor: editable Mentor Chat + read-only Telegram / Admin tab showing Bot, Admin & deduplicated broadcasts; Admin: Central Messaging System redirect)*
 - Broadcasts Screen
 - Broadcast List Screen
 - Create New Broadcast Screen

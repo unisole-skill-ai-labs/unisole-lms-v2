@@ -199,9 +199,21 @@ export function mapApiLecture(raw: any, batchId: string): Lecture {
   const d = new Date(rawDateStr);
   const rawVideoUrl = raw.videoUrl ? String(raw.videoUrl) : undefined;
   const rawClassLink = raw.classLink || raw.meetingLink ? String(raw.classLink || raw.meetingLink) : undefined;
-  const isPendingRecording =
-    !rawVideoUrl && String(raw.videoStatus || "").toUpperCase() === "PENDING";
   const isDraft = String(raw.status || "PUBLISHED").toUpperCase() === "DRAFT";
+  const startMs = d.getTime();
+  const endMs = !Number.isNaN(startMs) ? startMs + Math.max(durationMins, 0) * 60_000 : NaN;
+  const hasEnded = !Number.isNaN(endMs) && endMs <= Date.now();
+  const isMeetSynced = Boolean(
+    raw.meetMeta?.conferenceRecordId || Number(raw.meetMeta?.conferenceCount || 0) > 0
+  );
+  const isCompleted =
+    !isDraft &&
+    (Boolean(rawVideoUrl) || Boolean(raw.hasTranscript) || isMeetSynced || hasEnded);
+  const localDate = Number.isNaN(startMs)
+    ? rawDateStr.slice(0, 10)
+    : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+        d.getDate()
+      ).padStart(2, "0")}`;
   return {
     id: String(raw.id),
     batchId,
@@ -209,12 +221,12 @@ export function mapApiLecture(raw: any, batchId: string): Lecture {
     description: raw.description ? String(raw.description) : undefined,
     classLink: rawClassLink,
     videoUrl: rawVideoUrl,
-    date: Number.isNaN(d.getTime()) ? rawDateStr.slice(0, 10) : rawDateStr.slice(0, 10),
-    time: Number.isNaN(d.getTime())
+    date: localDate,
+    time: Number.isNaN(startMs)
       ? "—"
       : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     durationMins,
-    status: isDraft || isPendingRecording ? "scheduled" : "completed",
+    status: isCompleted ? "completed" : "scheduled",
     hasTranscript: Boolean(raw.hasTranscript),
     transcriptSummary: raw.transcriptSummary ? String(raw.transcriptSummary) : undefined,
     attendanceCount:

@@ -480,6 +480,7 @@ export const v2Api = {
       videoUrl?: string;
       durationMinutes?: number;
       date?: string;
+      time?: string;
       scheduledAt?: string;
       description?: string;
       status?: string;
@@ -684,6 +685,15 @@ export const v2Api = {
     request<{ messages: any[] }>(`/api/v2/batches/${batchId}/inbox/messages`),
   getStudentMessages: (batchId: string, studentId: string) =>
     request<{ messages: any[] }>(`/api/v2/batches/${batchId}/inbox/students/${studentId}`),
+  getStudentTelegramMessages: (batchId: string, studentId: string) =>
+    request<{
+      studentId: string;
+      batchId: string;
+      telegramVerified: boolean;
+      telegramHandle: string | null;
+      readOnly: boolean;
+      messages: any[];
+    }>(`/api/v2/batches/${batchId}/inbox/students/${studentId}/telegram`),
   sendBatchMessage: (
     batchId: string,
     studentId: string,
