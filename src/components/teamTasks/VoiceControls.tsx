@@ -195,9 +195,14 @@ export const RecordedClipPreview: React.FC<RecordedClipPreviewProps> = ({ clip, 
 interface AudioNotePlayerProps {
   audio: TeamTaskAudio;
   compact?: boolean;
+  hideTranscriptToggle?: boolean;
 }
 
-export const AudioNotePlayer: React.FC<AudioNotePlayerProps> = ({ audio, compact = false }) => {
+export const AudioNotePlayer: React.FC<AudioNotePlayerProps> = ({
+  audio,
+  compact = false,
+  hideTranscriptToggle = false,
+}) => {
   const [url, setUrl] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -305,7 +310,7 @@ export const AudioNotePlayer: React.FC<AudioNotePlayerProps> = ({ audio, compact
             {missing ? "Local blob cleared" : formatDuration(audio.durationSec)}
           </span>
         </div>
-        {audio.transcript && (
+        {audio.transcript && !hideTranscriptToggle && (
           <button
             type="button"
             onClick={() => setShowTranscript((v) => !v)}
@@ -315,7 +320,7 @@ export const AudioNotePlayer: React.FC<AudioNotePlayerProps> = ({ audio, compact
           </button>
         )}
       </div>
-      {showTranscript && audio.transcript && (
+      {showTranscript && audio.transcript && !hideTranscriptToggle && (
         <p className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-relaxed text-slate-600">
           {audio.transcript}
         </p>
