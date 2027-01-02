@@ -363,7 +363,7 @@ export const BatchesScreen: React.FC = () => {
                       {batch.pathway} · Mentor: {mentorName}
                     </p>
                     <p className="mt-0.5 text-[11px] text-slate-500">
-                      {batch.schedule} · <span className="font-mono tabular-nums">{count}</span> {count === 1 ? "student" : "students"}
+                      <span className="font-mono tabular-nums">{count}</span> {count === 1 ? "student" : "students"}
                     </p>
                   </div>
                 </div>

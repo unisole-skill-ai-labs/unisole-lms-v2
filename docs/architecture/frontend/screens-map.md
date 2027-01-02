@@ -66,8 +66,8 @@ flowchart LR
 - Transfer Batch Between Mentors Screen
 
 ### Batches & Batch Operations Branch (38)
-- Batches Screen
-- Batch Info Screen *(inline Edit Name & Edit Capacity 1–200 in header)*
+- Batches Screen *(clean cards without schedule/timing clutter)*
+- Batch Info Screen *(inline Edit Name & Edit Capacity 1–200 in header; batch ID & schedule removed from subtitle)*
 - Batch Performance Screen
 - Add Batch Screen *(supports configurable capacity 1–200, default 45)*
 - Remove Batch Screen
@@ -79,12 +79,12 @@ flowchart LR
 - Batch Attendance Details Screen
 - Batch Student Performance Screen
 - Batch Lectures List Screen
-- Lecture Details Screen *(auto-synced recording & transcript from Google Meet; manual Add buttons removed when empty)*
+- Lecture Details Screen *(auto-synced recording & transcript from Google Meet; manual Add buttons removed when empty; inline Edit Date & Time)*
 - Schedule New Lecture Screen *(live creation enabled)*
 - Batch Class Transcripts Screen
 - Full Transcript Viewer Screen *(versioned metadata, segment timestamps, local `.txt/.md/.vtt/.srt` upload & inline editor)*
-- Study Material List Screen *(capitalized `All` filter, expandable cards, authorized file open/download)*
-- Upload Study Material Screen *(live creation with local file upload up to 25 MB, URL, or notes)*
+- Study Material List Screen *(capitalized `All` filter, expandable cards, authorized file open/download, Delete button with confirm)*
+- Upload Study Material Screen *(live creation with local file upload up to 25 MB, URL, or notes; Size/Duration input removed)*
 - Assignments List Screen
 - Create New Assignment Screen *(live creation enabled)*
 - Assignment Details Screen

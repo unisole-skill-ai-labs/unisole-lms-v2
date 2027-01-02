@@ -448,11 +448,17 @@ export const ScheduleNewLectureScreen: React.FC = () => {
 
 export const LectureDetailsScreen: React.FC = () => {
   const { batchId, lectureId } = useParams<{ batchId: string; lectureId: string }>();
-  const { batches, lectures, updateLectureVideoUrl } = useLmsStore();
+  const { batches, lectures, updateLectureVideoUrl, updateLectureSchedule } = useLmsStore();
   const batch = batches.find((b) => b.id === batchId);
   const lecture = lectures.find((l) => l.id === lectureId);
 
   const [editingLink, setEditingLink] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState(false);
+  const [schedDate, setSchedDate] = useState("");
+  const [schedTime, setSchedTime] = useState("");
+  const [schedDur, setSchedDur] = useState(60);
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [scheduleError, setScheduleError] = useState("");
   const [linkInput, setLinkInput] = useState("");
   const [savingLink, setSavingLink] = useState(false);
   const [linkError, setLinkError] = useState("");
@@ -535,6 +541,28 @@ export const LectureDetailsScreen: React.FC = () => {
     meetMetaState?.spaceName || (lecture.classLink && /meet\.google\.com/i.test(lecture.classLink))
   );
 
+  const handleSaveSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!schedDate.trim() || !schedTime.trim()) {
+      setScheduleError("Date and time are required.");
+      return;
+    }
+    setSavingSchedule(true);
+    setScheduleError("");
+    try {
+      await updateLectureSchedule(batch.id, lecture.id, {
+        date: schedDate,
+        time: schedTime,
+        durationMins: schedDur,
+      });
+      setEditingSchedule(false);
+    } catch (err: any) {
+      setScheduleError(err?.message || "Failed to update date & time.");
+    } finally {
+      setSavingSchedule(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <BackLink to={`/batches/${batch.id}/lectures`} label={`Back to ${batch.name} Lectures`} />
@@ -543,6 +571,20 @@ export const LectureDetailsScreen: React.FC = () => {
         subtitle={`${lecture.date} · ${lecture.time} · ${lecture.durationMins} mins`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSchedDate(lecture.date);
+                setSchedTime(lecture.time);
+                setSchedDur(lecture.durationMins || 60);
+                setScheduleError("");
+                setEditingSchedule((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit Date &amp; Time
+            </button>
             {lecture.classLink && (
               <a
                 href={lecture.classLink}
@@ -577,6 +619,78 @@ export const LectureDetailsScreen: React.FC = () => {
           </div>
         }
       />
+
+      {editingSchedule && (
+        <form
+          onSubmit={handleSaveSchedule}
+          className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 shadow-sm space-y-3"
+        >
+          {scheduleError && (
+            <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{scheduleError}</p>
+          )}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="edit-lec-date" className="block text-[11px] font-semibold text-slate-700">
+                Date
+              </label>
+              <input
+                id="edit-lec-date"
+                type="date"
+                value={schedDate}
+                onChange={(e) => setSchedDate(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="edit-lec-time" className="block text-[11px] font-semibold text-slate-700">
+                Time (IST)
+              </label>
+              <input
+                id="edit-lec-time"
+                type="text"
+                value={schedTime}
+                onChange={(e) => setSchedTime(e.target.value)}
+                placeholder="e.g. 6:00 PM"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="edit-lec-dur" className="block text-[11px] font-semibold text-slate-700">
+                Duration (mins)
+              </label>
+              <input
+                id="edit-lec-dur"
+                type="number"
+                min={5}
+                max={480}
+                value={schedDur}
+                onChange={(e) => setSchedDur(Number(e.target.value) || 60)}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setEditingSchedule(false);
+                setScheduleError("");
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingSchedule}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {savingSchedule && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Save Date &amp; Time
+            </button>
+          </div>
+        </form>
+      )}
 
       {isGoogleMeetLecture && (
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">

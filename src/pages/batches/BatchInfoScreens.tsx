@@ -112,7 +112,7 @@ export const BatchInfoScreen: React.FC = () => {
       <BackLink to="/batches" label="Back to Batches" />
       <PageHeader
         title={batch.name}
-        subtitle={`${batch.code} · ${batch.pathway} · ${batch.schedule} · Capacity: ${enrolledCount}/${batch.capacity ?? 45} · Mentor: ${mentorName}`}
+        subtitle={`${batch.pathway} · Capacity: ${enrolledCount}/${batch.capacity ?? 45} · Mentor: ${mentorName}`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isAdmin &&

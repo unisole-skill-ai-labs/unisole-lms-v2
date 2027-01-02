@@ -404,7 +404,9 @@ interface LmsStoreContextValue {
   removeStudentFromBatch: (studentId: string, batchId?: string) => void;
   scheduleLecture: (batchId: string, input: { title: string; date: string; time: string; durationMins: number; classLink?: string; videoUrl?: string; description?: string; autoCreateMeet?: boolean; hostEmail?: string; meetMeta?: any }) => Promise<Lecture>;
   updateLectureVideoUrl: (batchId: string, lectureId: string, videoUrl: string | null) => Promise<void>;
+  updateLectureSchedule: (batchId: string, lectureId: string, input: { date: string; time: string; durationMins?: number }) => Promise<void>;
   uploadStudyMaterial: (batchId: string, input: { title: string; type: StudyMaterial["type"]; sizeLabel: string; url?: string; content?: string; file?: File }) => Promise<StudyMaterial>;
+  deleteStudyMaterial: (batchId: string, materialId: string) => Promise<void>;
   createAssignment: (batchId: string, input: { title: string; dueDate: string; maxMarks: number; description: string; attachmentUrl?: string }) => Promise<Assignment>;
   markLectureHasTranscript: (lectureId: string, summary: string) => void;
   clearLectureTranscript: (lectureId: string) => void;
@@ -1453,6 +1455,72 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     );
   };
 
+  const updateLectureSchedule = async (
+    batchId: string,
+    lectureId: string,
+    input: { date: string; time: string; durationMins?: number }
+  ): Promise<void> => {
+    const cleanDate = input.date.trim();
+    const cleanTime = input.time.trim();
+    const durationMins = input.durationMins;
+    let hh = 18;
+    let mm = 0;
+    const m12 = cleanTime.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)$/i);
+    const m24 = cleanTime.match(/^(\d{1,2}):(\d{2})$/);
+    if (m12) {
+      let h = parseInt(m12[1], 10);
+      const min = parseInt(m12[2] || "0", 10);
+      if (m12[3].toLowerCase() === "pm" && h < 12) h += 12;
+      if (m12[3].toLowerCase() === "am" && h === 12) h = 0;
+      if (h >= 0 && h <= 23 && min >= 0 && min <= 59) {
+        hh = h;
+        mm = min;
+      }
+    } else if (m24) {
+      const h = parseInt(m24[1], 10);
+      const min = parseInt(m24[2], 10);
+      if (h >= 0 && h <= 23 && min >= 0 && min <= 59) {
+        hh = h;
+        mm = min;
+      }
+    }
+    const isoDate = new Date(
+      `${cleanDate}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+05:30`
+    );
+    if (Number.isNaN(isoDate.getTime())) {
+      throw new Error("Enter a valid date and time.");
+    }
+    if (!USE_MOCK_DATA) {
+      const res = await v2Api.updateLecture(batchId, lectureId, {
+        scheduledAt: isoDate.toISOString(),
+        ...(durationMins ? { durationMinutes: durationMins } : {}),
+      });
+      setLectures((prev) =>
+        prev.map((l) => {
+          if (l.id !== lectureId) return l;
+          const mapped = mapApiLecture(
+            { ...res.lecture, hasTranscript: l.hasTranscript, meetMeta: l.meetMeta },
+            batchId
+          );
+          return { ...l, date: mapped.date, time: mapped.time, durationMins: mapped.durationMins, status: mapped.status };
+        })
+      );
+      return;
+    }
+    setLectures((prev) =>
+      prev.map((l) =>
+        l.id === lectureId
+          ? {
+              ...l,
+              date: cleanDate,
+              time: cleanTime,
+              durationMins: durationMins ?? l.durationMins,
+            }
+          : l
+      )
+    );
+  };
+
   const uploadStudyMaterial = async (
     batchId: string,
     input: { title: string; type: StudyMaterial["type"]; sizeLabel: string; url?: string; content?: string; file?: File }
@@ -1491,6 +1559,13 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
     setMaterials((prev) => [created, ...prev]);
     return created;
+  };
+
+  const deleteStudyMaterial = async (batchId: string, materialId: string): Promise<void> => {
+    if (!USE_MOCK_DATA) {
+      await v2Api.deleteMaterial(batchId, materialId);
+    }
+    setMaterials((prev) => prev.filter((m) => m.id !== materialId));
   };
 
   const createAssignment = async (
@@ -2003,7 +2078,9 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         removeStudentFromBatch,
         scheduleLecture,
         updateLectureVideoUrl,
+        updateLectureSchedule,
         uploadStudyMaterial,
+        deleteStudyMaterial,
         createAssignment,
         markLectureHasTranscript,
         clearLectureTranscript,
