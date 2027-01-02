@@ -423,6 +423,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close task modal"
             className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
           >
             <X className="h-4 w-4" />
@@ -691,6 +692,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onToggleSubtask(st.id)}
+                        aria-label={st.isDone ? `Mark "${st.title}" incomplete` : `Mark "${st.title}" done`}
                         className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition ${
                           st.isDone
                             ? "border-emerald-500 bg-emerald-500 text-white"
@@ -2245,6 +2247,7 @@ export const AdminTeamTasksScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setWaModal(null)}
+                aria-label="Close WhatsApp preview"
                 className="rounded p-1 text-slate-500 hover:bg-white"
               >
                 <X className="h-4 w-4" />

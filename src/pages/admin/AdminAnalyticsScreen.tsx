@@ -804,7 +804,14 @@ export const AdminAnalyticsScreen: React.FC<{ initialTab?: ViewTab }> = ({
         <StatCard
           label={tab === "people" && peopleRole === "STUDENT" ? "Active Students" : tab === "people" && peopleRole === "MENTOR" ? "Active Mentors" : "Active Users"}
           value={overview?.kpis.activeUsers ?? 0}
-          hint={`${overview?.kpis.activeStudents ?? 0} students · ${overview?.kpis.activeMentors ?? 0} mentors`}
+          hint={(() => {
+            const stu = overview?.kpis.activeStudents ?? 0;
+            const men = overview?.kpis.activeMentors ?? 0;
+            const adm = Math.max(0, (overview?.kpis.activeUsers ?? 0) - stu - men);
+            return adm > 0
+              ? `${stu} students · ${men} mentors · ${adm} admins`
+              : `${stu} students · ${men} mentors`;
+          })()}
           icon={<Users className="h-5 w-5" />}
           accent="blue"
         />

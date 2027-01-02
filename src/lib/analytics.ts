@@ -209,7 +209,11 @@ function getClickableLabel(el: HTMLElement): string | null {
   if (explicit) return explicit.slice(0, 100);
   const aria = el.getAttribute("aria-label");
   if (aria) return aria.trim().slice(0, 80);
-  const txt = (el.textContent || "").trim().replace(/\s+/g, " ");
+  const rawTxt =
+    typeof el.innerText === "string" && el.innerText.trim()
+      ? el.innerText
+      : el.textContent || "";
+  const txt = rawTxt.trim().replace(/\s+/g, " ");
   if (txt) return txt.slice(0, 80);
   return null;
 }
