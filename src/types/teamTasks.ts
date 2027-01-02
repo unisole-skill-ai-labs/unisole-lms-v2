@@ -32,6 +32,7 @@ export interface TeamTaskAudio {
   /** Populated by Groq Whisper in production (mocked in local prototype). */
   transcript?: string;
   transcriptStatus: TranscriptStatus;
+  transcriptError?: string;
   transcribedAt?: string;
   createdAt: string;
 }

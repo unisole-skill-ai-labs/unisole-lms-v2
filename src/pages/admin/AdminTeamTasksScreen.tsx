@@ -498,7 +498,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
                   )}
                 </div>
               </div>
-              <AudioNotePlayer audio={task.audio} />
+              <AudioNotePlayer audio={task.audio} hideTranscriptToggle />
               {draftError && (
                 <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-medium text-rose-700">
                   {draftError}
@@ -513,9 +513,14 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
                 </div>
               )}
               {task.audio.transcriptStatus === "failed" && (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">
-                  Could not auto-transcribe this audio note. Tap Retry or edit manually.
-                </p>
+                <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800 space-y-0.5">
+                  <p>Could not auto-transcribe this audio note. Tap Retry or edit manually.</p>
+                  {task.audio.transcriptError && (
+                    <p className="font-mono text-[10px] text-amber-700/90 break-words">
+                      Reason: {task.audio.transcriptError}
+                    </p>
+                  )}
+                </div>
               )}
               {showTranscript && task.audio.transcript && (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
@@ -806,7 +811,12 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
                       )}
                       {u.audio && (
                         <div className="space-y-1.5">
-                          <AudioNotePlayer audio={u.audio} compact />
+                          <AudioNotePlayer audio={u.audio} compact hideTranscriptToggle />
+                          {u.audio.transcriptStatus === "failed" && u.audio.transcriptError && (
+                            <p className="font-mono text-[10px] text-amber-700 break-words">
+                              Reason: {u.audio.transcriptError}
+                            </p>
+                          )}
                           <div className="flex flex-wrap items-center gap-2">
                             {u.audio.transcript && (
                               <button
