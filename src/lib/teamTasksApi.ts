@@ -79,6 +79,7 @@ export const teamTasksApi = {
     assigneeId: string | null;
     createdById: string;
     dueDate?: string;
+    isInFocus?: boolean;
     audioBase64?: string;
     audioMimeType?: string;
     audioDurationSec?: number;
@@ -91,7 +92,7 @@ export const teamTasksApi = {
 
   updateTask(
     taskId: string,
-    patch: Partial<Pick<TeamTask, "title" | "note" | "assigneeId" | "dueDate" | "isDone">>
+    patch: Partial<Pick<TeamTask, "title" | "note" | "assigneeId" | "dueDate" | "isDone" | "isInFocus">>
   ): Promise<Partial<TeamTask> & { id: string }> {
     return reqJson(`${BASE}/tasks/${encodeURIComponent(taskId)}`, {
       method: "PATCH",
