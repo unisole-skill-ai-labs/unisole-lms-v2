@@ -32,5 +32,5 @@ Post-Class Sync & Diagnostics
 - `src/pages/admin/AdminGoogleWorkspaceScreen.tsx` — Admin diagnostics & bot login status card
 - `src/pages/batches/BatchLecturesScreens.tsx` — Pre-generated Meet link (`Edit` override, hidden host selector), auto-trigger on `Join Live Class`, Meet artifacts card
 - `src/lib/v2Api.ts` — `generateLectureMeet`, `syncLectureMeet`, `triggerLectureBot`
-- `src/components/lms/VideoPlayer.tsx` — Embeds Google Drive recordings via `/preview` iframe with `Open in Drive` action
+- `src/components/lms/VideoPlayer.tsx` — Streams Google Drive recordings through `/api/google-workspace/stream/:fileId` inside the native `<video>` player (zero Drive UI, pop-out, or external link)
 - `src/index.css` — Exempts `.animate-spin` from `prefers-reduced-motion` so loading spinners always rotate
