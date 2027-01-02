@@ -68,6 +68,8 @@ export interface TeamTask {
   createdById: string;
   bucket: TaskBucket;
   isDone: boolean;
+  /** True when the task is prioritized for today ("In Focus"). Always sorts above non-focus tasks. */
+  isInFocus?: boolean;
   /** Lower number = higher priority (updated by drag-to-reorder). */
   sortOrder: number;
   /** Optional deadline (ISO date YYYY-MM-DD). */

@@ -3,30 +3,40 @@ import { Reorder, useDragControls } from "framer-motion";
 import {
   Calendar,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   GripVertical,
+  History,
   Loader2,
   MessageCircle,
   Plus,
   RotateCcw,
+  Search,
   Sparkles,
+  Target,
   Trash2,
   UserPlus,
   X,
 } from "lucide-react";
 import {
+  compareTaskPriority,
   formatDueDate,
   formatDuration,
+  formatHistoryDayLabel,
   formatRelativeTime,
+  formatTimeLabel,
   formatWhatsAppForPerson,
   formatWhatsAppForTask,
   formatWhatsAppFullSummary,
+  isCompletedToday,
   isOverdue,
   localTeamTasksRepo,
   makeId,
   memberNameById,
   mockAiBreakdown,
   mockAiTranscribe,
+  toLocalDateKey,
 } from "@/data/teamTasksStore";
 import { deleteAudioBlob, saveAudioBlob } from "@/lib/teamTasksAudioDb";
 import { blobToBase64, teamTasksApi } from "@/lib/teamTasksApi";
@@ -45,7 +55,8 @@ import type {
   TeamTasksState,
 } from "@/types/teamTasks";
 
-type ActiveTab = "people" | "unassigned" | "done";
+type ActiveTab = "people" | "unassigned" | "history";
+type HistoryRange = "all" | "today" | "week";
 
 interface UndoToast {
   message: string;
@@ -83,6 +94,7 @@ interface TaskRowProps {
   canReorder: boolean;
   members: TeamMember[];
   onToggleDone: () => void;
+  onToggleFocus?: () => void;
   onToggleSubtask: (subtaskId: string) => void;
   onOpenEdit: () => void;
 }
@@ -92,6 +104,7 @@ const TaskRow: React.FC<TaskRowProps> = ({
   canReorder,
   members,
   onToggleDone,
+  onToggleFocus,
   onToggleSubtask,
   onOpenEdit,
 }) => {
@@ -101,6 +114,7 @@ const TaskRow: React.FC<TaskRowProps> = ({
   const creatorName = memberNameById(members, task.createdById);
   const overdue = !task.isDone && isOverdue(task.dueDate);
   const sortedSubtasks = [...task.subtasks].sort((a, b) => a.sortOrder - b.sortOrder);
+  const isFocus = !task.isDone && Boolean(task.isInFocus);
 
   return (
     <Reorder.Item
@@ -108,7 +122,11 @@ const TaskRow: React.FC<TaskRowProps> = ({
       dragListener={false}
       dragControls={dragControls}
       onClick={onOpenEdit}
-      className="group cursor-pointer rounded-lg border border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/50 transition-colors"
+      className={`group cursor-pointer rounded-lg border transition-colors ${
+        isFocus
+          ? "border-amber-300/90 border-l-[3px] border-l-amber-500 bg-amber-50/40 hover:border-amber-400 hover:bg-amber-50/70"
+          : "border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/50"
+      }`}
     >
       {/* Main Task Row */}
       <div className="flex items-start gap-2 px-2.5 py-2">
@@ -137,6 +155,8 @@ const TaskRow: React.FC<TaskRowProps> = ({
           className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition ${
             task.isDone
               ? "border-emerald-500 bg-emerald-500 text-white"
+              : isFocus
+              ? "border-amber-400 bg-white hover:border-emerald-500 hover:bg-emerald-50"
               : "border-slate-300 bg-white hover:border-emerald-500 hover:bg-emerald-50"
           }`}
           title={task.isDone ? "Reopen task" : "Mark as done"}
@@ -150,6 +170,8 @@ const TaskRow: React.FC<TaskRowProps> = ({
             className={`text-[13px] font-medium leading-snug transition-colors ${
               task.isDone
                 ? "text-slate-400 line-through"
+                : isFocus
+                ? "text-slate-900 group-hover:text-amber-900"
                 : "text-slate-900 group-hover:text-indigo-700"
             }`}
           >
@@ -157,6 +179,12 @@ const TaskRow: React.FC<TaskRowProps> = ({
           </p>
 
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+            {isFocus && (
+              <span className="inline-flex items-center gap-0.5 rounded border border-amber-200/90 bg-amber-100/80 px-1.5 py-0.5 font-semibold text-amber-800">
+                <Target className="h-2.5 w-2.5" />
+                In Focus
+              </span>
+            )}
             <span>By {creatorName}</span>
             {task.dueDate && (
               <span
@@ -237,6 +265,27 @@ const TaskRow: React.FC<TaskRowProps> = ({
             </div>
           )}
         </div>
+
+        {/* Subtle 1-click In Focus toggle */}
+        {!task.isDone && onToggleFocus && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFocus();
+            }}
+            title={isFocus ? "Remove from In Focus" : "Mark as In Focus (do today)"}
+            aria-label={isFocus ? "Remove from In Focus" : "Mark as In Focus"}
+            className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-semibold transition ${
+              isFocus
+                ? "border border-amber-200 bg-amber-100/90 text-amber-800 hover:bg-amber-200/80"
+                : "text-slate-300 hover:bg-amber-50 hover:text-amber-700 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100"
+            }`}
+          >
+            <Target className="h-3 w-3" />
+            <span className="hidden sm:inline">{isFocus ? "Focus" : "Focus"}</span>
+          </button>
+        )}
       </div>
     </Reorder.Item>
   );
@@ -283,6 +332,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
   const [note, setNote] = useState(task.note || "");
   const [assigneeId, setAssigneeId] = useState(task.assigneeId || "");
   const [dueDate, setDueDate] = useState(task.dueDate || "");
+  const [isInFocus, setIsInFocus] = useState(Boolean(task.isInFocus));
   const [subtaskInput, setSubtaskInput] = useState("");
   const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
   const [editingSubtaskText, setEditingSubtaskText] = useState("");
@@ -342,6 +392,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
       assigneeId: nextAssignee,
       bucket: task.isDone ? "done" : nextAssignee ? "active" : "inbox",
       dueDate: dueDate || undefined,
+      isInFocus,
     });
     onClose();
   };
@@ -607,6 +658,47 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
                 />
               </label>
             </div>
+
+            {!task.isDone && (
+              <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <Target className={`h-3.5 w-3.5 ${isInFocus ? "text-amber-600" : "text-slate-400"}`} />
+                  <div>
+                    <p className="text-xs font-semibold text-slate-800">In Focus (Today)</p>
+                    <p className="text-[10px] text-slate-500">
+                      Always stays above non-focus tasks in priority order
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsInFocus((v) => !v)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition border ${
+                    isInFocus
+                      ? "border-amber-300 bg-amber-100 text-amber-800"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {isInFocus ? "On" : "Off"}
+                </button>
+              </div>
+            )}
+
+            {task.isDone && task.completedAt && (
+              <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-1.5 text-[11px] text-emerald-800">
+                <Check className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                <span>
+                  Completed on{" "}
+                  <strong>
+                    {formatHistoryDayLabel(toLocalDateKey(task.completedAt)).primary}
+                    {formatHistoryDayLabel(toLocalDateKey(task.completedAt)).secondary
+                      ? ` (${formatHistoryDayLabel(toLocalDateKey(task.completedAt)).secondary})`
+                      : ""}
+                  </strong>{" "}
+                  at {formatTimeLabel(task.completedAt)}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Subtasks Manager */}
@@ -989,13 +1081,22 @@ export const AdminTeamTasksScreen: React.FC = () => {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>("people");
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [focusOnly, setFocusOnly] = useState(false);
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
+
+  // History view controls
+  const [historyRange, setHistoryRange] = useState<HistoryRange>("all");
+  const [historyDate, setHistoryDate] = useState("");
+  const [historySearch, setHistorySearch] = useState("");
+  const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>({});
+  const [expandedDoneToday, setExpandedDoneToday] = useState<Record<string, boolean>>({});
 
   // Create Task modal state
   const [createOpen, setCreateOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newNote, setNewNote] = useState("");
   const [newDueDate, setNewDueDate] = useState("");
+  const [newInFocus, setNewInFocus] = useState(false);
   const [newAssigneeId, setNewAssigneeId] = useState<string>("");
   const [newCreatorId, setNewCreatorId] = useState<string>(
     () => state.lastCreatorId || state.members[0]?.id || ""
@@ -1080,11 +1181,15 @@ export const AdminTeamTasksScreen: React.FC = () => {
     () => state.tasks.filter((t) => t.bucket === "active" && !t.isDone),
     [state.tasks]
   );
+  const focusTasksCount = useMemo(
+    () => activeTasks.filter((t) => Boolean(t.isInFocus)).length,
+    [activeTasks]
+  );
   const unassignedTasks = useMemo(
     () =>
       state.tasks
         .filter((t) => t.bucket === "inbox" && !t.isDone)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
+        .sort(compareTaskPriority),
     [state.tasks]
   );
   const doneTasks = useMemo(
@@ -1104,13 +1209,65 @@ export const AdminTeamTasksScreen: React.FC = () => {
       }
     }
     for (const [k, list] of map) {
-      map.set(
-        k,
-        list.sort((a, b) => a.sortOrder - b.sortOrder)
-      );
+      map.set(k, list.sort(compareTaskPriority));
     }
     return map;
   }, [state.members, activeTasks]);
+
+  const memberDoneTodayMap = useMemo(() => {
+    const map = new Map<string, TeamTask[]>();
+    for (const m of state.members) map.set(m.id, []);
+    for (const t of doneTasks) {
+      if (isCompletedToday(t) && t.assigneeId && map.has(t.assigneeId)) {
+        map.get(t.assigneeId)!.push(t);
+      }
+    }
+    return map;
+  }, [state.members, doneTasks]);
+
+  const filteredHistoryGroups = useMemo(() => {
+    const todayKey = toLocalDateKey(new Date());
+    const weekAgo = new Date();
+    weekAgo.setDate(weekAgo.getDate() - 6);
+    const weekAgoKey = toLocalDateKey(weekAgo);
+    const q = historySearch.trim().toLowerCase();
+
+    const filtered = doneTasks.filter((t) => {
+      if (selectedPersonId && t.assigneeId !== selectedPersonId) return false;
+      const dateKey = toLocalDateKey(t.completedAt || t.updatedAt);
+      if (historyDate) {
+        if (dateKey !== historyDate) return false;
+      } else if (historyRange === "today") {
+        if (dateKey !== todayKey) return false;
+      } else if (historyRange === "week") {
+        if (dateKey < weekAgoKey) return false;
+      }
+      if (q) {
+        const owner = memberNameById(state.members, t.assigneeId).toLowerCase();
+        const creator = memberNameById(state.members, t.createdById).toLowerCase();
+        const hay = `${t.title} ${t.note || ""} ${owner} ${creator}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    const grouped = new Map<string, TeamTask[]>();
+    for (const t of filtered) {
+      const key = toLocalDateKey(t.completedAt || t.updatedAt) || "unknown";
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key)!.push(t);
+    }
+
+    return Array.from(grouped.entries())
+      .sort(([a], [b]) => b.localeCompare(a))
+      .map(([dateKey, tasks]) => ({
+        dateKey,
+        label: formatHistoryDayLabel(dateKey),
+        tasks: tasks.sort((a, b) =>
+          (b.completedAt || b.updatedAt).localeCompare(a.completedAt || a.updatedAt)
+        ),
+      }));
+  }, [doneTasks, selectedPersonId, historyDate, historyRange, historySearch, state.members]);
 
   const freeMembersCount = useMemo(
     () => state.members.filter((m) => (memberTaskMap.get(m.id)?.length || 0) === 0).length,
@@ -1176,6 +1333,7 @@ export const AdminTeamTasksScreen: React.FC = () => {
     setNewTitle("");
     setNewNote("");
     setNewDueDate("");
+    setNewInFocus(false);
     setNewAssigneeId("");
     setNewClip(null);
     setCreatorError(false);
@@ -1242,6 +1400,7 @@ export const AdminTeamTasksScreen: React.FC = () => {
           assigneeId,
           createdById: newCreatorId,
           dueDate: newDueDate || undefined,
+          isInFocus: newInFocus,
           audioBase64,
           audioMimeType: newClip?.mimeType,
           audioDurationSec: newClip?.durationSec,
@@ -1308,6 +1467,7 @@ export const AdminTeamTasksScreen: React.FC = () => {
       createdById: newCreatorId,
       bucket,
       isDone: false,
+      isInFocus: newInFocus,
       sortOrder: nextOrder,
       dueDate: newDueDate || undefined,
       audio,
@@ -1388,6 +1548,7 @@ export const AdminTeamTasksScreen: React.FC = () => {
           assigneeId: patch.assigneeId,
           dueDate: patch.dueDate,
           isDone: patch.isDone,
+          isInFocus: patch.isInFocus,
         })
         .catch((err) => {
           setSyncError(err instanceof Error ? err.message : "Failed to update task.");
@@ -1452,14 +1613,59 @@ export const AdminTeamTasksScreen: React.FC = () => {
     }
   };
 
-  const handleReorder = (reordered: TeamTask[]) => {
-    const orderMap = new Map(reordered.map((t, idx) => [t.id, idx]));
+  const toggleTaskFocus = (task: TeamTask) => {
+    const now = new Date().toISOString();
+    const nextFocus = !task.isInFocus;
     setState((prev) => ({
       ...prev,
-      tasks: prev.tasks.map((t) => (orderMap.has(t.id) ? { ...t, sortOrder: orderMap.get(t.id)! } : t)),
+      tasks: prev.tasks.map((t) =>
+        t.id === task.id
+          ? {
+              ...t,
+              isInFocus: nextFocus,
+              updatedAt: now,
+            }
+          : t
+      ),
     }));
-    if (useLiveApi && reordered.length > 0) {
-      void teamTasksApi.reorderTasks(reordered.map((t) => t.id)).catch(() => {});
+    setInfoToast(
+      nextFocus
+        ? `Marked In Focus: ${task.title}`
+        : `Moved to later: ${task.title}`
+    );
+    if (useLiveApi) {
+      void teamTasksApi
+        .updateTask(task.id, { isInFocus: nextFocus })
+        .catch((err) => {
+          setState((prev) => ({
+            ...prev,
+            tasks: prev.tasks.map((t) =>
+              t.id === task.id
+                ? { ...t, isInFocus: Boolean(task.isInFocus) }
+                : t
+            ),
+          }));
+          setSyncError(
+            err instanceof Error ? err.message : "Failed to update In Focus status."
+          );
+        });
+    }
+  };
+
+  const handleReorder = (reordered: TeamTask[]) => {
+    // Always preserve priority invariant: In Focus tasks stay above non-focus tasks.
+    const focused = reordered.filter((t) => Boolean(t.isInFocus));
+    const regular = reordered.filter((t) => !t.isInFocus);
+    const partitioned = [...focused, ...regular];
+    const orderMap = new Map(partitioned.map((t, idx) => [t.id, idx]));
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        orderMap.has(t.id) ? { ...t, sortOrder: orderMap.get(t.id)! } : t
+      ),
+    }));
+    if (useLiveApi && partitioned.length > 0) {
+      void teamTasksApi.reorderTasks(partitioned.map((t) => t.id)).catch(() => {});
     }
   };
 
@@ -1725,8 +1931,12 @@ export const AdminTeamTasksScreen: React.FC = () => {
                 : syncError
                 ? "Sync failed"
                 : "Synced"
-              : "Local preview"}{" "}
-            · {activeTasks.length} active · {unassignedTasks.length} unassigned ·{" "}
+              : "Local JSON preview"}{" "}
+            · {activeTasks.length} active ·{" "}
+            <span className={focusTasksCount > 0 ? "font-semibold text-amber-700" : ""}>
+              {focusTasksCount} in focus
+            </span>{" "}
+            · {unassignedTasks.length} unassigned ·{" "}
             <span className={freeMembersCount > 0 ? "font-semibold text-amber-700" : ""}>
               {freeMembersCount} free
             </span>
@@ -1780,10 +1990,10 @@ export const AdminTeamTasksScreen: React.FC = () => {
           type="button"
           onClick={() => {
             setSelectedPersonId(null);
-            setActiveTab("people");
+            if (activeTab === "unassigned") setActiveTab("people");
           }}
           className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition border ${
-            selectedPersonId === null && activeTab === "people"
+            selectedPersonId === null
               ? "border-slate-900 bg-slate-900 text-white"
               : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
           }`}
@@ -1791,17 +2001,40 @@ export const AdminTeamTasksScreen: React.FC = () => {
           All ({state.members.length})
         </button>
 
+        {activeTab === "people" && (
+          <button
+            type="button"
+            onClick={() => setFocusOnly((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition border ${
+              focusOnly
+                ? "border-amber-500 bg-amber-500 text-white shadow-sm"
+                : "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100"
+            }`}
+            title="Show only today's In Focus tasks"
+          >
+            <Target className="h-3 w-3" />
+            <span>In Focus</span>
+            <span
+              className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums ${
+                focusOnly ? "bg-white/25 text-white" : "bg-amber-200/80 text-amber-900"
+              }`}
+            >
+              {focusTasksCount}
+            </span>
+          </button>
+        )}
+
         {state.members.map((m) => {
           const count = memberTaskMap.get(m.id)?.length || 0;
           const isFree = count === 0;
-          const isSelected = selectedPersonId === m.id && activeTab === "people";
+          const isSelected = selectedPersonId === m.id;
           return (
             <button
               key={m.id}
               type="button"
               onClick={() => {
                 setSelectedPersonId(isSelected ? null : m.id);
-                setActiveTab("people");
+                if (activeTab === "unassigned") setActiveTab("people");
               }}
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition border ${
                 isSelected
@@ -1872,40 +2105,53 @@ export const AdminTeamTasksScreen: React.FC = () => {
           [
             { id: "people", label: "People", count: activeTasks.length },
             { id: "unassigned", label: "Unassigned Tasks", count: unassignedTasks.length },
-            { id: "done", label: "Done", count: doneTasks.length },
-          ] as Array<{ id: ActiveTab; label: string; count: number }>
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id)}
-            className={`relative inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${
-              activeTab === tab.id ? "text-indigo-700" : "text-slate-500 hover:text-slate-800"
-            }`}
-          >
-            <span>{tab.label}</span>
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
-                activeTab === tab.id
-                  ? "bg-indigo-100 text-indigo-700"
-                  : "bg-slate-100 text-slate-500"
+            { id: "history", label: "History", count: doneTasks.length, icon: History },
+          ] as Array<{ id: ActiveTab; label: string; count: number; icon?: React.ComponentType<{ className?: string }> }>
+        ).map((tab) => {
+          const TabIcon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`relative inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition ${
+                activeTab === tab.id ? "text-indigo-700" : "text-slate-500 hover:text-slate-800"
               }`}
             >
-              {tab.count}
-            </span>
-            {activeTab === tab.id && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-indigo-600" />
-            )}
-          </button>
-        ))}
+              {TabIcon && <TabIcon className="h-3.5 w-3.5" />}
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  activeTab === tab.id
+                    ? "bg-indigo-100 text-indigo-700"
+                    : "bg-slate-100 text-slate-500"
+                }`}
+              >
+                {tab.count}
+              </span>
+              {activeTab === tab.id && (
+                <span className="absolute bottom-0 left-0 right-0 h-0.5 rounded-full bg-indigo-600" />
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {/* People Tab */}
       {activeTab === "people" && (
-        <div className="space-y-3.5">
+        <div className="space-y-4">
           {visibleMembers.map((member) => {
-            const list = memberTaskMap.get(member.id) || [];
-            const isFree = list.length === 0;
+            const fullList = memberTaskMap.get(member.id) || [];
+            const list = focusOnly ? fullList.filter((t) => Boolean(t.isInFocus)) : fullList;
+            const doneTodayList = memberDoneTodayMap.get(member.id) || [];
+            const isFree = fullList.length === 0;
+            const focusCount = fullList.filter((t) => Boolean(t.isInFocus)).length;
+            const showDoneToday = Boolean(expandedDoneToday[member.id]);
+
+            if (focusOnly && list.length === 0 && !selectedPersonId) {
+              return null;
+            }
+
             return (
               <section key={member.id} className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 px-0.5">
@@ -1918,8 +2164,14 @@ export const AdminTeamTasksScreen: React.FC = () => {
                         isFree ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-600"
                       }`}
                     >
-                      {isFree ? "Free" : list.length}
+                      {isFree ? "Free" : fullList.length}
                     </span>
+                    {focusCount > 0 && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                        <Target className="h-2.5 w-2.5" />
+                        {focusCount} focus
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1">
@@ -1949,9 +2201,9 @@ export const AdminTeamTasksScreen: React.FC = () => {
                   </div>
                 </div>
 
-                {isFree ? (
+                {list.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/40 px-3 py-2 text-xs text-amber-800">
-                    No active tasks assigned.
+                    {focusOnly ? "No In Focus tasks for today." : "No active tasks assigned."}
                   </div>
                 ) : (
                   <Reorder.Group
@@ -1964,18 +2216,84 @@ export const AdminTeamTasksScreen: React.FC = () => {
                       <TaskRow
                         key={task.id}
                         task={task}
-                        canReorder
+                        canReorder={!focusOnly}
                         members={state.members}
                         onToggleDone={() => toggleTaskDone(task)}
+                        onToggleFocus={() => toggleTaskFocus(task)}
                         onToggleSubtask={(stId) => toggleSubtask(task.id, stId)}
                         onOpenEdit={() => setEditingTaskId(task.id)}
                       />
                     ))}
                   </Reorder.Group>
                 )}
+
+                {/* Only TODAY's completed tasks appear subtly here; older ones live in History */}
+                {!focusOnly && doneTodayList.length > 0 && (
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedDoneToday((prev) => ({
+                          ...prev,
+                          [member.id]: !prev[member.id],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-emerald-700/80 hover:bg-emerald-50 hover:text-emerald-800 transition"
+                    >
+                      {showDoneToday ? (
+                        <ChevronDown className="h-3 w-3" />
+                      ) : (
+                        <ChevronRight className="h-3 w-3" />
+                      )}
+                      <Check className="h-3 w-3" />
+                      <span>
+                        Completed today ({doneTodayList.length})
+                      </span>
+                    </button>
+
+                    {showDoneToday && (
+                      <div className="mt-1 space-y-1 pl-2 border-l-2 border-emerald-200/80">
+                        {doneTodayList.map((task) => (
+                          <div
+                            key={task.id}
+                            onClick={() => setEditingTaskId(task.id)}
+                            className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-100 bg-slate-50/70 px-2.5 py-1.5 hover:border-slate-200 hover:bg-slate-50 transition"
+                          >
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleTaskDone(task);
+                              }}
+                              title="Reopen task"
+                              className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white hover:bg-emerald-600"
+                            >
+                              <Check className="h-2.5 w-2.5 stroke-[3]" />
+                            </button>
+                            <span className="flex-1 truncate text-xs text-slate-500 line-through">
+                              {task.title}
+                            </span>
+                            <span className="text-[10px] text-slate-400 tabular-nums shrink-0">
+                              {formatTimeLabel(task.completedAt || task.updatedAt)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </section>
             );
           })}
+
+          {focusOnly && focusTasksCount === 0 && (
+            <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/40 px-4 py-8 text-center space-y-1">
+              <p className="text-xs font-semibold text-amber-900">No tasks marked In Focus yet.</p>
+              <p className="text-[11px] text-amber-700/80">
+                Hover or tap the target icon on any task to bring it In Focus for today.
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -2000,6 +2318,7 @@ export const AdminTeamTasksScreen: React.FC = () => {
                   canReorder
                   members={state.members}
                   onToggleDone={() => toggleTaskDone(task)}
+                  onToggleFocus={() => toggleTaskFocus(task)}
                   onToggleSubtask={(stId) => toggleSubtask(task.id, stId)}
                   onOpenEdit={() => setEditingTaskId(task.id)}
                 />
@@ -2009,27 +2328,239 @@ export const AdminTeamTasksScreen: React.FC = () => {
         </div>
       )}
 
-      {/* Done Tab */}
-      {activeTab === "done" && (
-        <div className="space-y-1.5">
-          {doneTasks.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-8 text-center text-xs text-slate-500">
-              No completed tasks yet.
+      {/* Chronological Day-wise History Tab */}
+      {activeTab === "history" && (
+        <div className="space-y-3">
+          {/* History Controls Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2">
+            <div className="flex flex-wrap items-center gap-1">
+              {(
+                [
+                  { id: "all", label: "All Days" },
+                  { id: "today", label: "Today" },
+                  { id: "week", label: "Last 7 Days" },
+                ] as Array<{ id: HistoryRange; label: string }>
+              ).map((r) => {
+                const active = !historyDate && historyRange === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => {
+                      setHistoryDate("");
+                      setHistoryRange(r.id);
+                    }}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      active
+                        ? "bg-slate-900 text-white shadow-sm"
+                        : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-100"
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                );
+              })}
+
+              <div className="relative flex items-center">
+                <input
+                  type="date"
+                  value={historyDate}
+                  onChange={(e) => setHistoryDate(e.target.value)}
+                  aria-label="Jump to date"
+                  className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-700 focus:border-indigo-400 focus:outline-none"
+                />
+                {historyDate && (
+                  <button
+                    type="button"
+                    onClick={() => setHistoryDate("")}
+                    className="ml-1 rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                    title="Clear date filter"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="relative min-w-[180px] flex-1 sm:max-w-[240px]">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={historySearch}
+                onChange={(e) => setHistorySearch(e.target.value)}
+                placeholder="Search history..."
+                className="w-full rounded-lg border border-slate-200 bg-white py-1 pl-8 pr-7 text-[11px] text-slate-800 focus:border-indigo-400 focus:outline-none"
+              />
+              {historySearch && (
+                <button
+                  type="button"
+                  onClick={() => setHistorySearch("")}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          {filteredHistoryGroups.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center space-y-1">
+              <History className="mx-auto h-5 w-5 text-slate-300" />
+              <p className="text-xs font-semibold text-slate-600">
+                No completed tasks found for this filter.
+              </p>
+              <p className="text-[11px] text-slate-400">
+                Completed tasks automatically move here day-wise so the main board stays clean.
+              </p>
             </div>
           ) : (
-            <Reorder.Group axis="y" values={doneTasks} onReorder={() => {}} className="space-y-1.5">
-              {doneTasks.map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  canReorder={false}
-                  members={state.members}
-                  onToggleDone={() => toggleTaskDone(task)}
-                  onToggleSubtask={(stId) => toggleSubtask(task.id, stId)}
-                  onOpenEdit={() => setEditingTaskId(task.id)}
-                />
-              ))}
-            </Reorder.Group>
+            <div className="relative space-y-3 pl-4 before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-slate-200">
+              {filteredHistoryGroups.map((group) => {
+                const isCollapsed = Boolean(collapsedDays[group.dateKey]);
+                const { primary, secondary, isToday, isYesterday } = group.label;
+
+                return (
+                  <section key={group.dateKey} className="relative">
+                    {/* Timeline dot */}
+                    <span
+                      className={`absolute -left-[13px] top-2.5 h-2.5 w-2.5 rounded-full ring-4 ring-white ${
+                        isToday
+                          ? "bg-emerald-500"
+                          : isYesterday
+                          ? "bg-indigo-400"
+                          : "bg-slate-300"
+                      }`}
+                    />
+
+                    {/* Day Header */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedDays((prev) => ({
+                          ...prev,
+                          [group.dateKey]: !prev[group.dateKey],
+                        }))
+                      }
+                      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-slate-100/70 transition"
+                    >
+                      <div className="flex items-center gap-2">
+                        {isCollapsed ? (
+                          <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                        )}
+                        <span
+                          className={`text-xs font-bold ${
+                            isToday ? "text-emerald-800" : "text-slate-800"
+                          }`}
+                        >
+                          {primary}
+                        </span>
+                        {secondary && (
+                          <span className="text-[11px] font-medium text-slate-400">
+                            {secondary}
+                          </span>
+                        )}
+                      </div>
+
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                          isToday
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {group.tasks.length} done
+                      </span>
+                    </button>
+
+                    {/* Day Tasks */}
+                    {!isCollapsed && (
+                      <div className="mt-1 space-y-1.5 pl-2">
+                        {group.tasks.map((task) => {
+                          const hasAssignee = Boolean(task.assigneeId);
+                          const ownerName = hasAssignee
+                            ? memberNameById(state.members, task.assigneeId)
+                            : "Unassigned";
+                          const creatorName = memberNameById(state.members, task.createdById);
+                          const doneSubs = task.subtasks.filter((s) => s.isDone).length;
+                          const totalSubs = task.subtasks.length;
+                          const timeText = formatTimeLabel(task.completedAt || task.updatedAt);
+
+                          return (
+                            <div
+                              key={task.id}
+                              onClick={() => setEditingTaskId(task.id)}
+                              className="group flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 hover:border-indigo-300 hover:bg-slate-50/60 transition"
+                            >
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleTaskDone(task);
+                                }}
+                                title="Reopen task back to active"
+                                aria-label="Reopen task"
+                                className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-white hover:bg-emerald-600 transition"
+                              >
+                                <Check className="h-2.5 w-2.5 stroke-[3]" />
+                              </button>
+
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="text-[13px] font-medium text-slate-700 leading-snug group-hover:text-indigo-700">
+                                    {task.title}
+                                  </p>
+                                  <span
+                                    title={hasAssignee ? `Assigned to ${ownerName}` : "Unassigned"}
+                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none ${
+                                      hasAssignee
+                                        ? "border-indigo-200/80 bg-indigo-50 text-indigo-700"
+                                        : "border-slate-200 bg-slate-100 text-slate-500"
+                                    }`}
+                                  >
+                                    {ownerName}
+                                  </span>
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+                                  <span>By {creatorName}</span>
+                                  {task.isInFocus && (
+                                    <span className="inline-flex items-center gap-0.5 rounded bg-amber-50 border border-amber-200/80 px-1.5 py-0.5 font-medium text-amber-700">
+                                      <Target className="h-2.5 w-2.5" />
+                                      Was In Focus
+                                    </span>
+                                  )}
+                                  {totalSubs > 0 && (
+                                    <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold text-emerald-700 tabular-nums">
+                                      {doneSubs}/{totalSubs} subtasks
+                                    </span>
+                                  )}
+                                  {task.updates.length > 0 && (
+                                    <span className="rounded bg-blue-50 px-1.5 py-0.5 font-semibold text-blue-700">
+                                      {task.updates.length}{" "}
+                                      {task.updates.length === 1 ? "update" : "updates"}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-col items-end gap-1 shrink-0">
+                                <span className="text-[10px] font-medium text-slate-400 tabular-nums">
+                                  {timeText}
+                                </span>
+                                <span className="text-[10px] font-semibold text-indigo-600 opacity-0 group-hover:opacity-100 transition">
+                                  View
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
           )}
         </div>
       )}
@@ -2160,15 +2691,30 @@ export const AdminTeamTasksScreen: React.FC = () => {
                 </label>
               </div>
 
-              <label className="block space-y-1">
-                <span className="text-[11px] font-semibold text-slate-600">Due Date (Optional)</span>
-                <input
-                  type="date"
-                  value={newDueDate}
-                  onChange={(e) => setNewDueDate(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
-                />
-              </label>
+              <div className="grid grid-cols-2 gap-2.5 items-end">
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold text-slate-600">Due Date (Optional)</span>
+                  <input
+                    type="date"
+                    value={newDueDate}
+                    onChange={(e) => setNewDueDate(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800 focus:border-indigo-400 focus:outline-none"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setNewInFocus((v) => !v)}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+                    newInFocus
+                      ? "border-amber-300 bg-amber-100 text-amber-900"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <Target className={`h-3.5 w-3.5 ${newInFocus ? "text-amber-700" : "text-slate-400"}`} />
+                  {newInFocus ? "In Focus: On" : "In Focus (Today)"}
+                </button>
+              </div>
 
               {creatorError && (
                 <p className="text-[11px] font-medium text-rose-600">
