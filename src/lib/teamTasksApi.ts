@@ -159,4 +159,30 @@ export const teamTasksApi = {
       method: "POST",
     });
   },
+
+  retranscribeTask(
+    taskId: string,
+    opts?: { applyDraft?: boolean }
+  ): Promise<{ ok: boolean; transcriptStatus: "processing" }> {
+    return reqJson(`${BASE}/tasks/${encodeURIComponent(taskId)}/retranscribe`, {
+      method: "POST",
+      body: JSON.stringify({ applyDraft: opts?.applyDraft !== false }),
+    });
+  },
+
+  draftTaskFromTranscript(
+    taskId: string
+  ): Promise<{ title: string; note: string; provider: string }> {
+    return reqJson(`${BASE}/tasks/${encodeURIComponent(taskId)}/ai-draft`, {
+      method: "POST",
+    });
+  },
+
+  retranscribeUpdate(
+    updateId: string
+  ): Promise<{ ok: boolean; transcriptStatus: "processing" }> {
+    return reqJson(`${BASE}/updates/${encodeURIComponent(updateId)}/retranscribe`, {
+      method: "POST",
+    });
+  },
 };
