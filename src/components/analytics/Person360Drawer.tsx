@@ -340,7 +340,7 @@ export const Person360Drawer: React.FC<Person360DrawerProps> = ({
                 </span>
               </div>
               <p className="mt-0.5 truncate text-xs text-slate-500">
-                {user?.email || "—"} {user?.phone ? `· ${user.phone}` : ""}
+                {[user?.email, user?.phone].filter(Boolean).join(" · ") || "—"}
               </p>
             </div>
 
