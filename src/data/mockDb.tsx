@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import mockProdSeed from "@/data/mockProdSeed.json";
 import mockMentorContent from "@/data/mockMentorContent.json";
+import mockGroupChatSeed from "@/data/mockGroupChat.json";
 import { resetAnalyticsSession, trackEvent, trackLogin } from "@/lib/analytics";
 import {
   ADMIN_BACKUP_TOKEN_KEY,
@@ -35,6 +36,7 @@ import type {
   Broadcast,
   ChatMessage,
   DailyLogEntry,
+  GroupChatMessage,
   Lecture,
   Mentor,
   MentorCredentials,
@@ -387,6 +389,7 @@ interface LmsStoreContextValue {
   submissions: AssignmentSubmission[];
   logs: DailyLogEntry[];
   messages: ChatMessage[];
+  groupMessages: GroupChatMessage[];
   broadcasts: Broadcast[];
   attendanceRecords: AttendanceRecord[];
   addMentor: (input: { name: string; email: string; phone: string; specialization: string; generateCredentials?: boolean }) => Promise<{ mentor: Mentor; credentials?: MentorCredentials }>;
@@ -413,6 +416,7 @@ interface LmsStoreContextValue {
   reviewSubmission: (submissionId: string, status: AssignmentSubmission["status"], marks?: number, revisionNote?: string) => void;
   reviewLogEntry: (logId: string, status: DailyLogEntry["status"], revisionNote?: string) => void;
   sendChatMessage: (batchId: string, studentId: string, senderRole: "mentor" | "admin" | "student", text: string, attachmentLabel?: string, channel?: "mentor" | "admin") => void;
+  sendGroupMessage: (batchId: string, senderRole: "mentor" | "student", text: string, attachmentLabel?: string) => void;
   markThreadRead: (batchId: string, studentId: string, readerRole: "student" | "mentor" | "admin") => void;
   createBroadcast: (batchId: string, input: { title: string; message: string; channel: Broadcast["channel"] }) => Promise<Broadcast>;
   markBroadcastRead: (broadcastId: string, studentId: string) => void;
@@ -474,6 +478,18 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [messages, setMessages] = useState<ChatMessage[]>(
     USE_MOCK_DATA ? (mockMentorContent.messages as ChatMessage[]) : INITIAL_MESSAGES.slice(0, 0)
   );
+  const [groupMessages, setGroupMessages] = useState<GroupChatMessage[]>(() => {
+    try {
+      const saved = typeof window !== "undefined" ? localStorage.getItem("unisole_mock_group_chat_v1") : null;
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed as GroupChatMessage[];
+      }
+    } catch {
+      // ignore corrupted local preview storage
+    }
+    return (mockGroupChatSeed.messages || []) as GroupChatMessage[];
+  });
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>(
     USE_MOCK_DATA ? (mockMentorContent.broadcasts as Broadcast[]) : INITIAL_BROADCASTS.slice(0, 0)
   );
@@ -1822,6 +1838,43 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const broadcastsRef = useRef(broadcasts);
   broadcastsRef.current = broadcasts;
 
+  const sendGroupMessage = (
+    batchId: string,
+    senderRole: "mentor" | "student",
+    text: string,
+    attachmentLabel?: string
+  ) => {
+    const clean = text.trim();
+    if (!clean) return;
+    const senderUserId =
+      senderRole === "student"
+        ? activeStudentId || authUser?.id || "stu_unknown"
+        : authUser?.id || "usr_4";
+    const senderName =
+      senderRole === "student"
+        ? students.find((s) => s.id === activeStudentId)?.name || authUser?.name || "Student"
+        : authUser?.name || "Mentor";
+    const nextMsg: GroupChatMessage = {
+      id: `grp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      batchId,
+      senderUserId,
+      senderName,
+      senderRole,
+      text: clean,
+      attachmentLabel: attachmentLabel?.trim() || undefined,
+      sentAtIso: new Date().toISOString(),
+    };
+    setGroupMessages((prev) => {
+      const updated = [...prev, nextMsg];
+      try {
+        localStorage.setItem("unisole_mock_group_chat_v1", JSON.stringify(updated));
+      } catch {
+        // ignore storage quota errors
+      }
+      return updated;
+    });
+  };
+
   const markThreadRead = useCallback(
     (batchId: string, studentId: string, readerRole: "student" | "mentor" | "admin") => {
       // Central principle: Admin (or Mentor Masquerade) must NEVER mark Mentor Chat messages as read.
@@ -2061,6 +2114,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         submissions,
         logs,
         messages,
+        groupMessages,
         broadcasts,
         attendanceRecords,
         addMentor,
@@ -2087,6 +2141,7 @@ export const LmsStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         reviewSubmission,
         reviewLogEntry,
         sendChatMessage,
+        sendGroupMessage,
         markThreadRead,
         createBroadcast,
         markBroadcastRead,

@@ -93,6 +93,7 @@ import {
   StudentLogbookMentorViewScreen,
 } from "@/pages/batches/BatchLogbooksScreens";
 import {
+  BatchGroupChatScreen,
   InboxScreen,
   InboxStudentsListScreen,
   StudentMessageScreen,
@@ -470,6 +471,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Batch Inbox, Broadcasts & Telegram List */}
         <Route path="/batches/:batchId/inbox" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><InboxScreen /></RoleRoute>} />
+        <Route path="/batches/:batchId/inbox/group" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchGroupChatScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/inbox/students" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><InboxStudentsListScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/inbox/students/:studentId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><StudentMessageScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/broadcasts" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BroadcastsScreen /></RoleRoute>} />

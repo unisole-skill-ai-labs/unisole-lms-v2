@@ -262,7 +262,7 @@ export const StudentDashboardScreen: React.FC = () => {
         <BentoItem className="!border-0 !bg-transparent !shadow-none">
           <EntityNavCard
             to="/student/chat"
-            title="Mentor Chat"
+            title="Chat"
             description="Unified 1-to-1 chat with your batch mentor."
             meta={!batch ? "Batch pending" : mentorName !== "Unassigned" ? mentorName : "Batch Mentor"}
             icon={<MessageSquare className="h-5 w-5" />}

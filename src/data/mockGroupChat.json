@@ -1,0 +1,70 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "Frontend-only JSON mock dataset for Batch Group Chat (Mentor + all Students in a batch).",
+  "messages": [
+    {
+      "id": "grp_101",
+      "batchId": "batch_3fa7f5d18ab0ba3a52947d8a",
+      "senderUserId": "usr_4",
+      "senderName": "Rohit Verma",
+      "senderRole": "mentor",
+      "text": "Welcome everyone to the batch group chat! Use this space for common class updates, peer doubts, and sharing project demos. For private doubts, use 1-to-1 Mentor Chat.",
+      "sentAtIso": "2027-01-01T10:00:00+05:30"
+    },
+    {
+      "id": "grp_102",
+      "batchId": "batch_3fa7f5d18ab0ba3a52947d8a",
+      "senderUserId": "stu-mock-1",
+      "senderName": "Aarav Sharma",
+      "senderRole": "student",
+      "text": "Hi everyone! Has anyone started Assignment 2 (Data Cleaning Notebook)? Are we using pandas fillna or dropna for missing age values?",
+      "sentAtIso": "2027-01-01T11:25:00+05:30"
+    },
+    {
+      "id": "grp_103",
+      "batchId": "batch_3fa7f5d18ab0ba3a52947d8a",
+      "senderUserId": "usr_1644",
+      "senderName": "Aarav Thakur",
+      "senderRole": "student",
+      "text": "I used median fillna for numeric columns and logged how many rows were updated — made the charts look much cleaner!",
+      "sentAtIso": "2027-01-01T11:32:00+05:30"
+    },
+    {
+      "id": "grp_104",
+      "batchId": "batch_3fa7f5d18ab0ba3a52947d8a",
+      "senderUserId": "usr_4",
+      "senderName": "Rohit Verma",
+      "senderRole": "mentor",
+      "text": "Great approach! Using median for skewed numeric columns and printing a summary count is best practice. We'll review top notebooks in tomorrow's live session.",
+      "sentAtIso": "2027-01-01T12:05:00+05:30"
+    },
+    {
+      "id": "grp_105",
+      "batchId": "batch_3fa7f5d18ab0ba3a52947d8a",
+      "senderUserId": "stu-mock-1",
+      "senderName": "Aarav Sharma",
+      "senderRole": "student",
+      "text": "Awesome, thanks! Pushing my updated notebook link tonight.",
+      "attachmentLabel": "github.com/aarav/data-cleaning-week3",
+      "sentAtIso": "2027-01-02T09:15:00+05:30"
+    },
+    {
+      "id": "grp_201",
+      "batchId": "batch_sanjauli_2026_a",
+      "senderUserId": "usr_4",
+      "senderName": "Test Mentor",
+      "senderRole": "mentor",
+      "text": "Welcome GDC Sanjauli Batch 2026-A! Drop quick questions or helpful links here so everyone benefits.",
+      "sentAtIso": "2027-01-01T10:30:00+05:30"
+    },
+    {
+      "id": "grp_202",
+      "batchId": "batch_sanjauli_2026_a",
+      "senderUserId": "usr_demo_rohan_negi",
+      "senderName": "Rohan Negi",
+      "senderRole": "student",
+      "text": "Hi Sir & everyone! Is tomorrow's live review at 10:00 AM IST?",
+      "sentAtIso": "2027-01-02T11:10:00+05:30"
+    }
+  ]
+}
