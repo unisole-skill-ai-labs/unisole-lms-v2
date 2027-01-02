@@ -391,7 +391,7 @@ export const AppShell: React.FC = () => {
     { to: "/student/materials", label: "Study Material", shortLabel: "Material", icon: <Layers className="h-4 w-4" /> },
     { to: "/student/assignments", label: "Assignments", shortLabel: "Tasks", icon: <ClipboardCheck className="h-4 w-4" /> },
     { to: "/student/logbook", label: "Logbook", shortLabel: "Logbook", icon: <GraduationCap className="h-4 w-4" /> },
-    { to: "/student/chat", label: "Mentor Chat", shortLabel: "Chat", icon: <MessageSquare className="h-4 w-4" /> },
+    { to: "/student/chat", label: "Chat", shortLabel: "Chat", icon: <MessageSquare className="h-4 w-4" /> },
     { to: "/student/announcements", label: "Announcements", shortLabel: "Updates", icon: <Radio className="h-4 w-4" /> },
     { to: "/student/profile", label: "Profile & Telegram", shortLabel: "Profile", icon: <ShieldCheck className="h-4 w-4" /> },
   ];

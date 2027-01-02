@@ -718,6 +718,43 @@ export const v2Api = {
       body: JSON.stringify(body),
     }),
 
+  // Batch Group Chat
+  getBatchGroupChat: (batchId: string) =>
+    request<{
+      batchId: string;
+      memberCount: number;
+      readOnly: boolean;
+      messages: any[];
+    }>(`/api/v2/batches/${batchId}/group-chat`),
+  sendBatchGroupChat: (batchId: string, body: { text: string; attachmentLabel?: string }) =>
+    request<{ message: any }>(`/api/v2/batches/${batchId}/group-chat`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteBatchGroupChat: (batchId: string, messageId: string) =>
+    request<{ success: boolean; deleted: boolean; id: string }>(
+      `/api/v2/batches/${batchId}/group-chat/${messageId}`,
+      { method: "DELETE" }
+    ),
+
+  // Student Portal Group Chat
+  getStudentGroupChat: () =>
+    request<{
+      batchId: string | null;
+      memberCount: number;
+      messages: any[];
+    }>("/api/v2/student/group-chat"),
+  sendStudentGroupChat: (body: { text: string; attachmentLabel?: string }) =>
+    request<{ message: any }>("/api/v2/student/group-chat", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  deleteStudentGroupChat: (messageId: string) =>
+    request<{ success: boolean; deleted: boolean; id: string }>(
+      `/api/v2/student/group-chat/${messageId}`,
+      { method: "DELETE" }
+    ),
+
   // Inbox & Broadcasts
   getBatchInbox: (batchId: string) =>
     request<{ threads: any[] }>(`/api/v2/batches/${batchId}/inbox`),

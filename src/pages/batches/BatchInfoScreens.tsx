@@ -28,6 +28,7 @@ export const BatchInfoScreen: React.FC = () => {
     materials,
     assignments,
     logs,
+    groupMessages,
     broadcasts,
     persona,
     updateBatchInfo,
@@ -69,6 +70,7 @@ export const BatchInfoScreen: React.FC = () => {
   const batchMaterials = materials.filter((m) => m.batchId === batch.id);
   const batchAssignments = assignments.filter((a) => a.batchId === batch.id);
   const batchLogs = logs.filter((l) => l.batchId === batch.id);
+  const batchGroupCount = groupMessages.filter((m) => m.batchId === batch.id).length;
   const batchBroadcasts = broadcasts.filter((b) => b.batchId === batch.id);
 
   const handleSaveCap = async () => {
@@ -322,6 +324,18 @@ export const BatchInfoScreen: React.FC = () => {
               accent="orange"
             />
           </BentoItem>
+          {isAdmin && (
+            <BentoItem className="!border-0 !bg-transparent !shadow-none">
+              <EntityNavCard
+                to={`/batches/${batch.id}/inbox/group`}
+                title="Group Chat"
+                description="View the batch-wide group conversation between mentor & students."
+                meta={`${batchGroupCount} ${batchGroupCount === 1 ? "msg" : "msgs"} · Read-only`}
+                icon={<Users className="h-5 w-5" />}
+                accent="green"
+              />
+            </BentoItem>
+          )}
           <BentoItem className="!border-0 !bg-transparent !shadow-none">
             <EntityNavCard
               to={`/batches/${batch.id}/broadcasts`}
