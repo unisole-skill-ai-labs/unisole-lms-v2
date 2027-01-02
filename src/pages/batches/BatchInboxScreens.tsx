@@ -889,7 +889,7 @@ export const StudentMessageScreen: React.FC = () => {
                         {msg.text}
                       </p>
 
-                      {msg.deliveryError && (
+                      {msg.deliveryError && msg.deliveryError !== "Not linked" && (
                         <p className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[10px] font-medium text-rose-700">
                           <AlertCircle className="h-3 w-3" />
                           {msg.deliveryError}
@@ -907,7 +907,11 @@ export const StudentMessageScreen: React.FC = () => {
                       >
                         <span className="font-mono tabular-nums">{timeLabel}</span>
                         {!isStudent &&
-                          (msg.status === "read" ? (
+                          (msg.deliveryError ? (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800">
+                              {msg.deliveryError}
+                            </span>
+                          ) : msg.status === "read" ? (
                             <CheckCheck className={`h-3.5 w-3.5 ${isBot ? "text-sky-500" : "text-sky-200"}`} strokeWidth={2.5} />
                           ) : msg.status === "delivered" ? (
                             <CheckCheck className="h-3.5 w-3.5 opacity-75" strokeWidth={2.25} />
