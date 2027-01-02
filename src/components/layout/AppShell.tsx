@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  CalendarDays,
   CheckCheck,
   ClipboardCheck,
   Cloud,
@@ -354,6 +355,7 @@ export const AppShell: React.FC = () => {
     { to: "/", label: "Admin Dashboard", shortLabel: "Home", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
     { to: "/mentors", label: "Mentor Management", shortLabel: "Mentors", icon: <UserCheck className="h-4 w-4" /> },
     { to: "/batches", label: "Batches", shortLabel: "Batches", icon: <Layers className="h-4 w-4" /> },
+    { to: "/admin/calendar", label: "Schedule & Calendar", shortLabel: "Schedule", icon: <CalendarDays className="h-4 w-4" /> },
     { to: "/admin/telegram", label: "Central Messaging System", shortLabel: "Messages", icon: <MessageSquare className="h-4 w-4" /> },
     { to: "/admin/forms", label: "Forms", shortLabel: "Forms", icon: <FileSpreadsheet className="h-4 w-4" /> },
     { to: "/admin/analytics", label: "Analytics", shortLabel: "Analytics", icon: <BarChart3 className="h-4 w-4" /> },
@@ -374,6 +376,7 @@ export const AppShell: React.FC = () => {
       : undefined;
   const mentorNav: NavItem[] = [
     { to: "/batches", label: "My Batches", shortLabel: "Batches", icon: <Layers className="h-4 w-4" />, end: true },
+    { to: "/batches/schedule", label: "My Schedule", shortLabel: "Schedule", icon: <CalendarDays className="h-4 w-4" /> },
     ...(activeMentorBatchId
       ? [
           { to: `/batches/${activeMentorBatchId}/lectures`, label: "Lectures", shortLabel: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
@@ -387,6 +390,7 @@ export const AppShell: React.FC = () => {
 
   const studentNav: NavItem[] = [
     { to: "/student", label: "Student Dashboard", shortLabel: "Home", icon: <LayoutDashboard className="h-4 w-4" />, end: true },
+    { to: "/student/schedule", label: "Schedule", shortLabel: "Schedule", icon: <CalendarDays className="h-4 w-4" /> },
     { to: "/student/lectures", label: "Lectures", shortLabel: "Lectures", icon: <BookOpen className="h-4 w-4" /> },
     { to: "/student/materials", label: "Study Material", shortLabel: "Material", icon: <Layers className="h-4 w-4" /> },
     { to: "/student/assignments", label: "Assignments", shortLabel: "Tasks", icon: <ClipboardCheck className="h-4 w-4" /> },

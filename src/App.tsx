@@ -25,6 +25,7 @@ import { PublicFormScreen } from "@/pages/public/PublicFormScreen";
 import { AdminTelegramInboxScreen } from "@/pages/admin/AdminTelegramInboxScreen";
 import { AdminGoogleWorkspaceScreen } from "@/pages/admin/AdminGoogleWorkspaceScreen";
 import { AdminTeamTasksScreen } from "@/pages/admin/AdminTeamTasksScreen";
+import { CentralScheduleScreen } from "@/pages/schedule/CentralScheduleScreen";
 import { installAnalyticsListeners, trackPageView } from "@/lib/analytics";
 import { installGlobalErrorListeners } from "@/lib/telemetry";
 import { ChangePasswordScreen } from "@/pages/profile/ChangePasswordScreen";
@@ -406,6 +407,14 @@ const AppRoutes: React.FC = () => {
             </RoleRoute>
           }
         />
+        <Route
+          path="/admin/calendar"
+          element={
+            <RoleRoute allowed={["admin"]}>
+              <CentralScheduleScreen />
+            </RoleRoute>
+          }
+        />
 
         {/* Mentor Management (Admin only) */}
         <Route path="/mentors" element={<RoleRoute allowed={["admin"]}><MentorManagementScreen /></RoleRoute>} />
@@ -425,6 +434,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Batches Core, Students & Masquerade */}
         <Route path="/batches" element={<RoleRoute allowed={["admin", "mentor"]}><BatchesScreen /></RoleRoute>} />
+        <Route path="/batches/schedule" element={<RoleRoute allowed={["admin", "mentor"]}><CentralScheduleScreen /></RoleRoute>} />
         <Route path="/batches/new" element={<RoleRoute allowed={["admin"]}><AddBatchScreen /></RoleRoute>} />
         <Route path="/batches/:batchId" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchInfoScreen /></RoleRoute>} />
         <Route path="/batches/:batchId/performance" element={<RoleRoute allowed={["admin", "mentor"]} checkBatchOwnership><BatchPerformanceScreen /></RoleRoute>} />
@@ -475,6 +485,7 @@ const AppRoutes: React.FC = () => {
 
         {/* Student / Learner Portal */}
         <Route path="/student" element={<RoleRoute allowed={["student"]}><StudentDashboardScreen /></RoleRoute>} />
+        <Route path="/student/schedule" element={<RoleRoute allowed={["student"]}><CentralScheduleScreen /></RoleRoute>} />
         <Route path="/student/lectures" element={<RoleRoute allowed={["student"]}><StudentLecturesListScreen /></RoleRoute>} />
         <Route path="/student/lectures/:lectureId" element={<RoleRoute allowed={["student"]}><StudentLectureDetailsScreen /></RoleRoute>} />
         <Route path="/student/lectures/:lectureId/transcript" element={<Navigate to="/student/lectures" replace />} />
