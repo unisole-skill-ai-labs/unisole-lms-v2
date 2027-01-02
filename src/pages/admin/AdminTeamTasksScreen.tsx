@@ -243,6 +243,7 @@ interface EditTaskModalProps {
   onDeleteTask: () => void;
   onAddSubtask: (title: string) => void;
   onToggleSubtask: (subtaskId: string) => void;
+  onRenameSubtask: (subtaskId: string, title: string) => void;
   onDeleteSubtask: (subtaskId: string) => void;
   onAddUpdate: (text: string, authorId: string, clip?: RecordedClip | null) => Promise<void>;
   onOpenWhatsApp: (title: string, text: string) => void;
@@ -259,6 +260,7 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
   onDeleteTask,
   onAddSubtask,
   onToggleSubtask,
+  onRenameSubtask,
   onDeleteSubtask,
   onAddUpdate,
   onOpenWhatsApp,
@@ -270,6 +272,8 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
   const [assigneeId, setAssigneeId] = useState(task.assigneeId || "");
   const [dueDate, setDueDate] = useState(task.dueDate || "");
   const [subtaskInput, setSubtaskInput] = useState("");
+  const [editingSubtaskId, setEditingSubtaskId] = useState<string | null>(null);
+  const [editingSubtaskText, setEditingSubtaskText] = useState("");
   const [updateText, setUpdateText] = useState("");
   const [updateAuthorId, setUpdateAuthorId] = useState(creatorDefaultId);
   const [updateClip, setUpdateClip] = useState<RecordedClip | null>(null);
@@ -476,39 +480,81 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
 
             {sortedSubtasks.length > 0 && (
               <div className="space-y-1">
-                {sortedSubtasks.map((st) => (
-                  <div
-                    key={st.id}
-                    className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/60 px-2.5 py-1.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onToggleSubtask(st.id)}
-                      className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition ${
-                        st.isDone
-                          ? "border-emerald-500 bg-emerald-500 text-white"
-                          : "border-slate-300 bg-white hover:border-emerald-500"
-                      }`}
+                {sortedSubtasks.map((st) => {
+                  const isEditingThis = editingSubtaskId === st.id;
+                  const commitRename = () => {
+                    const next = editingSubtaskText.trim();
+                    if (next && next !== st.title) {
+                      onRenameSubtask(st.id, next);
+                    }
+                    setEditingSubtaskId(null);
+                    setEditingSubtaskText("");
+                  };
+                  return (
+                    <div
+                      key={st.id}
+                      className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50/60 px-2.5 py-1.5"
                     >
-                      {st.isDone && <Check className="h-2.5 w-2.5 stroke-[3]" />}
-                    </button>
-                    <span
-                      className={`flex-1 text-xs ${
-                        st.isDone ? "text-slate-400 line-through" : "text-slate-800"
-                      }`}
-                    >
-                      {st.title}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteSubtask(st.id)}
-                      className="rounded p-0.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600"
-                      title="Remove subtask"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+                      <button
+                        type="button"
+                        onClick={() => onToggleSubtask(st.id)}
+                        className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border transition ${
+                          st.isDone
+                            ? "border-emerald-500 bg-emerald-500 text-white"
+                            : "border-slate-300 bg-white hover:border-emerald-500"
+                        }`}
+                      >
+                        {st.isDone && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                      </button>
+
+                      {isEditingThis ? (
+                        <div className="flex flex-1 items-center gap-1.5 min-w-0">
+                          <input
+                            type="text"
+                            autoFocus
+                            value={editingSubtaskText}
+                            onChange={(e) => setEditingSubtaskText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                commitRename();
+                              } else if (e.key === "Escape") {
+                                e.stopPropagation();
+                                setEditingSubtaskId(null);
+                                setEditingSubtaskText("");
+                              }
+                            }}
+                            onBlur={commitRename}
+                            className="flex-1 min-w-0 rounded border border-indigo-400 bg-white px-2 py-0.5 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-300"
+                          />
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingSubtaskId(st.id);
+                            setEditingSubtaskText(st.title);
+                          }}
+                          title="Click to edit subtask"
+                          className={`flex-1 min-w-0 text-left text-xs truncate hover:text-indigo-700 transition ${
+                            st.isDone ? "text-slate-400 line-through" : "text-slate-800"
+                          }`}
+                        >
+                          {st.title}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onDeleteSubtask(st.id)}
+                        className="rounded p-0.5 text-slate-300 hover:bg-rose-50 hover:text-rose-600 shrink-0"
+                        title="Remove subtask"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -1108,6 +1154,31 @@ export const AdminTeamTasksScreen: React.FC = () => {
     }
   };
 
+  const renameSubtask = (taskId: string, subtaskId: string, title: string) => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const now = new Date().toISOString();
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              subtasks: t.subtasks.map((s) =>
+                s.id === subtaskId ? { ...s, title: trimmed } : s
+              ),
+              updatedAt: now,
+            }
+          : t
+      ),
+    }));
+    if (useLiveApi) {
+      void teamTasksApi.updateSubtask(subtaskId, { title: trimmed }).catch((err) => {
+        setSyncError(err instanceof Error ? err.message : "Failed to rename subtask.");
+      });
+    }
+  };
+
   const deleteSubtask = (taskId: string, subtaskId: string) => {
     const now = new Date().toISOString();
     setState((prev) => ({
@@ -1596,6 +1667,7 @@ export const AdminTeamTasksScreen: React.FC = () => {
           onDeleteTask={() => deleteTask(editingTask)}
           onAddSubtask={(title) => addSubtask(editingTask.id, title)}
           onToggleSubtask={(stId) => toggleSubtask(editingTask.id, stId)}
+          onRenameSubtask={(stId, title) => renameSubtask(editingTask.id, stId, title)}
           onDeleteSubtask={(stId) => deleteSubtask(editingTask.id, stId)}
           onAddUpdate={(text, authorId, clip) =>
             addUpdate(editingTask.id, text, authorId, clip)
