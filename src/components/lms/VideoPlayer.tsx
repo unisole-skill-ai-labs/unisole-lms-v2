@@ -44,6 +44,18 @@ function getVimeoId(url: string): string | null {
   return null;
 }
 
+function getGoogleDriveFileId(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (!parsed.hostname.includes("drive.google.com")) return null;
+    const m = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (m?.[1]) return m[1];
+    return parsed.searchParams.get("id");
+  } catch {
+    return null;
+  }
+}
+
 function isDirectVideo(url: string): boolean {
   return /\.(mp4|webm|ogg)(\?.*)?$/i.test(url);
 }
@@ -61,6 +73,7 @@ export const VideoPlayer: React.FC<{ url: string; title: string }> = ({ url, tit
 
   const ytId = getYouTubeId(url);
   const vimeoId = getVimeoId(url);
+  const driveId = getGoogleDriveFileId(url);
   const direct = isDirectVideo(url);
 
   useEffect(() => {
@@ -127,7 +140,7 @@ export const VideoPlayer: React.FC<{ url: string; title: string }> = ({ url, tit
     }
   };
 
-  if (!ytId && !vimeoId && !direct) {
+  if (!ytId && !vimeoId && !driveId && !direct) {
     return (
       <div className="rounded-2xl border border-slate-200 bg-slate-50 p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -170,6 +183,14 @@ export const VideoPlayer: React.FC<{ url: string; title: string }> = ({ url, tit
             src={`https://player.vimeo.com/video/${vimeoId}`}
             title={title}
             allow="autoplay; fullscreen; picture-in-picture"
+            allowFullScreen
+            className="h-full w-full"
+          />
+        ) : driveId ? (
+          <iframe
+            src={`https://drive.google.com/file/d/${driveId}/preview`}
+            title={title}
+            allow="autoplay; fullscreen"
             allowFullScreen
             className="h-full w-full"
           />
@@ -232,6 +253,17 @@ export const VideoPlayer: React.FC<{ url: string; title: string }> = ({ url, tit
         </div>
 
         <div className="flex items-center gap-2">
+          {driveId && (
+            <a
+              href={url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Open in Drive
+            </a>
+          )}
           <button
             type="button"
             onClick={() => void toggleFullscreen()}
