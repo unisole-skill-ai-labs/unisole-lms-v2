@@ -361,7 +361,7 @@ const AppRoutes: React.FC = () => {
           path="/admin/analytics/observability"
           element={
             <RoleRoute allowed={["admin"]}>
-              <AdminAnalyticsScreen initialTab="observability" />
+              <AdminAnalyticsScreen initialTab="logs" />
             </RoleRoute>
           }
         />
@@ -369,7 +369,7 @@ const AppRoutes: React.FC = () => {
           path="/admin/analytics/activity"
           element={
             <RoleRoute allowed={["admin"]}>
-              <AdminAnalyticsScreen initialTab="activity" />
+              <AdminAnalyticsScreen initialTab="people" />
             </RoleRoute>
           }
         />

@@ -1290,6 +1290,9 @@ export interface AnalyticsUserRow {
   pageViewCount: number;
   clickCount: number;
   activityCount: number;
+  apiCallCount?: number;
+  apiErrorCount?: number;
+  errorCount?: number;
   lastSeenAt: string | null;
   lastDeviceType: string | null;
   lastOs: string | null;
