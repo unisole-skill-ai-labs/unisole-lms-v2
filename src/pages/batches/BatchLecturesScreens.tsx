@@ -885,15 +885,17 @@ export const LectureDetailsScreen: React.FC = () => {
         ) : lecture.videoUrl ? (
           <div className="space-y-3 pt-1">
             <VideoPlayer url={lecture.videoUrl} title={lecture.title} />
-            <a
-              href={lecture.videoUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 break-all text-xs font-medium text-indigo-600 hover:underline"
-            >
-              {lecture.videoUrl}
-              <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-            </a>
+            {!/drive\.google\.com/i.test(lecture.videoUrl) && (
+              <a
+                href={lecture.videoUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 break-all text-xs font-medium text-indigo-600 hover:underline"
+              >
+                {lecture.videoUrl}
+                <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              </a>
+            )}
           </div>
         ) : (
           <p className="text-sm text-slate-600">
