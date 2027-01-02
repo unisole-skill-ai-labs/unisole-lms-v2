@@ -184,7 +184,8 @@ const TaskRow: React.FC<TaskRowProps> = ({
                 Voice {formatDuration(task.audio.durationSec)}
               </span>
             )}
-            {task.audio?.transcriptStatus === "processing" && (
+            {(task.audio?.transcriptStatus === "processing" ||
+              task.updates.some((u) => u.audio?.transcriptStatus === "processing")) && (
               <span className="inline-flex items-center gap-1 rounded bg-violet-50 border border-violet-200 px-1.5 py-0.5 font-semibold text-violet-700">
                 <Loader2 className="h-2.5 w-2.5 animate-spin" />
                 AI transcribing…
@@ -253,6 +254,8 @@ interface EditTaskModalProps {
   onRenameSubtask: (subtaskId: string, title: string) => void;
   onDeleteSubtask: (subtaskId: string) => void;
   onAddUpdate: (text: string, authorId: string, clip?: RecordedClip | null) => Promise<void>;
+  onRetranscribeTask: () => Promise<void>;
+  onRetranscribeUpdate: (updateId: string) => Promise<void>;
   onOpenWhatsApp: (title: string, text: string) => void;
   onApplyAiSuggestion: (suggestion: AiBreakdownSuggestion) => void;
   useLiveApi: boolean;
@@ -270,6 +273,8 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
   onRenameSubtask,
   onDeleteSubtask,
   onAddUpdate,
+  onRetranscribeTask,
+  onRetranscribeUpdate,
   onOpenWhatsApp,
   onApplyAiSuggestion,
   useLiveApi,
@@ -284,6 +289,13 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
   const [updateText, setUpdateText] = useState("");
   const [updateAuthorId, setUpdateAuthorId] = useState(creatorDefaultId);
   const [updateClip, setUpdateClip] = useState<RecordedClip | null>(null);
+  const [updateSubmitting, setUpdateSubmitting] = useState(false);
+  const [expandedUpdateTx, setExpandedUpdateTx] = useState<Record<string, boolean>>({});
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [draftLoading, setDraftLoading] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [retranscribingTask, setRetranscribingTask] = useState(false);
+  const [retranscribingUpdateId, setRetranscribingUpdateId] = useState<string | null>(null);
   const [aiPreview, setAiPreview] = useState<AiBreakdownSuggestion | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -344,10 +356,48 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
 
   const handleAddUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!updateText.trim() && !updateClip) return;
-    await onAddUpdate(updateText.trim(), updateAuthorId || creatorDefaultId, updateClip);
-    setUpdateText("");
-    setUpdateClip(null);
+    if (updateSubmitting || (!updateText.trim() && !updateClip)) return;
+    setUpdateSubmitting(true);
+    try {
+      await onAddUpdate(updateText.trim(), updateAuthorId || creatorDefaultId, updateClip);
+      setUpdateText("");
+      setUpdateClip(null);
+    } finally {
+      setUpdateSubmitting(false);
+    }
+  };
+
+  const handleCopyTranscript = async (key: string, value: string) => {
+    const ok = await copyText(value);
+    if (ok) {
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(null), 1500);
+    }
+  };
+
+  const handleDraftFromTranscript = async () => {
+    setDraftError(null);
+    if (!useLiveApi) {
+      setFieldsDirty(true);
+      setNote(task.audio?.transcript || note);
+      return;
+    }
+    setDraftLoading(true);
+    try {
+      const draft = await teamTasksApi.draftTaskFromTranscript(task.id);
+      setFieldsDirty(true);
+      if (draft.title) setTitle(draft.title);
+      if (draft.note) setNote(draft.note);
+    } catch (err) {
+      setDraftError(err instanceof Error ? err.message : "Could not generate title & note.");
+    } finally {
+      setDraftLoading(false);
+    }
+  };
+
+  const isStaleProcessing = (createdAt?: string) => {
+    if (!createdAt) return false;
+    return Date.now() - new Date(createdAt).getTime() > 2 * 60 * 1000;
   };
 
   return (
@@ -383,21 +433,76 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4">
           {task.audio && (
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                  Voice Note
-                </span>
-                {task.audio.transcript && (
-                  <button
-                    type="button"
-                    onClick={() => setShowTranscript((v) => !v)}
-                    className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800"
-                  >
-                    {showTranscript ? "Hide transcript" : "View transcript"}
-                  </button>
-                )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Voice Note
+                  </span>
+                  {task.audio.transcriptStatus === "ready" && (
+                    <span className="rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 text-[9px] font-semibold text-emerald-700">
+                      Transcribed
+                    </span>
+                  )}
+                  {task.audio.transcriptStatus === "failed" && (
+                    <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.2 text-[9px] font-semibold text-rose-700">
+                      Failed
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {task.audio.transcript && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleDraftFromTranscript()}
+                        disabled={draftLoading}
+                        className="inline-flex items-center gap-1 rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
+                      >
+                        {draftLoading ? (
+                          <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="h-2.5 w-2.5" />
+                        )}
+                        AI Title &amp; Note
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowTranscript((v) => !v)}
+                        className="text-[10px] font-semibold text-slate-600 hover:text-indigo-700"
+                      >
+                        {showTranscript ? "Hide transcript" : "Transcript"}
+                      </button>
+                    </>
+                  )}
+                  {(task.audio.transcriptStatus !== "processing" ||
+                    isStaleProcessing(task.audio.createdAt)) && (
+                    <button
+                      type="button"
+                      disabled={retranscribingTask}
+                      onClick={() => {
+                        setRetranscribingTask(true);
+                        void onRetranscribeTask().finally(() =>
+                          setRetranscribingTask(false)
+                        );
+                      }}
+                      className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50 hover:text-indigo-700 disabled:opacity-50"
+                    >
+                      {retranscribingTask ? (
+                        <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                      ) : (
+                        <RotateCcw className="h-2.5 w-2.5" />
+                      )}
+                      {task.audio.transcriptStatus === "failed" ? "Retry" : "Re-transcribe"}
+                    </button>
+                  )}
+                </div>
               </div>
               <AudioNotePlayer audio={task.audio} />
+              {draftError && (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-medium text-rose-700">
+                  {draftError}
+                </p>
+              )}
               {task.audio.transcriptStatus === "processing" && (
                 <div className="flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-[11px] font-medium text-violet-800">
                   <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-violet-600" />
@@ -408,12 +513,33 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
               )}
               {task.audio.transcriptStatus === "failed" && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-800">
-                  Could not auto-transcribe this audio note. You can still edit the title and note manually.
+                  Could not auto-transcribe this audio note. Tap Retry or edit manually.
                 </p>
               )}
               {showTranscript && task.audio.transcript && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-700 whitespace-pre-wrap">
-                  {task.audio.transcript}
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-semibold uppercase text-slate-400">
+                      Raw Transcript
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyTranscript("task", task.audio?.transcript || "")
+                      }
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-200"
+                    >
+                      {copiedKey === "task" ? (
+                        <Check className="h-2.5 w-2.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-2.5 w-2.5" />
+                      )}
+                      {copiedKey === "task" ? "Copied" : "Copy"}
+                    </button>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-700 whitespace-pre-wrap">
+                    {task.audio.transcript}
+                  </p>
                 </div>
               )}
             </div>
@@ -650,21 +776,102 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
             </h3>
             {task.updates.length > 0 && (
               <div className="space-y-1.5">
-                {task.updates.map((u) => (
-                  <div
-                    key={u.id}
-                    className="rounded-md border border-slate-200 bg-slate-50/60 px-2.5 py-1.5 space-y-1"
-                  >
-                    <div className="flex items-center justify-between text-[10px] text-slate-500">
-                      <span className="font-semibold text-slate-700">
-                        {memberNameById(members, u.authorId)}
-                      </span>
-                      <span>{formatRelativeTime(u.createdAt)}</span>
+                {task.updates.map((u) => {
+                  const txOpen = Boolean(expandedUpdateTx[u.id]);
+                  return (
+                    <div
+                      key={u.id}
+                      className="rounded-md border border-slate-200 bg-slate-50/60 px-2.5 py-2 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                        <span className="font-semibold text-slate-700">
+                          {memberNameById(members, u.authorId)}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {u.audio?.transcriptStatus === "processing" && (
+                            <span className="inline-flex items-center gap-1 rounded bg-violet-50 border border-violet-200 px-1.5 py-0.2 font-semibold text-violet-700">
+                              <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                              AI transcribing…
+                            </span>
+                          )}
+                          <span>{formatRelativeTime(u.createdAt)}</span>
+                        </div>
+                      </div>
+                      {u.text && (
+                        <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                          {u.text}
+                        </p>
+                      )}
+                      {u.audio && (
+                        <div className="space-y-1.5">
+                          <AudioNotePlayer audio={u.audio} compact />
+                          <div className="flex flex-wrap items-center gap-2">
+                            {u.audio.transcript && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedUpdateTx((p) => ({
+                                    ...p,
+                                    [u.id]: !p[u.id],
+                                  }))
+                                }
+                                className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800"
+                              >
+                                {txOpen ? "Hide transcript" : "View transcript"}
+                              </button>
+                            )}
+                            {(u.audio.transcriptStatus !== "processing" ||
+                              isStaleProcessing(u.audio.createdAt)) && (
+                              <button
+                                type="button"
+                                disabled={retranscribingUpdateId === u.id}
+                                onClick={() => {
+                                  setRetranscribingUpdateId(u.id);
+                                  void onRetranscribeUpdate(u.id).finally(() =>
+                                    setRetranscribingUpdateId(null)
+                                  );
+                                }}
+                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+                              >
+                                {retranscribingUpdateId === u.id ? (
+                                  <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="h-2.5 w-2.5" />
+                                )}
+                                {u.audio.transcriptStatus === "failed"
+                                  ? "Retry"
+                                  : "Re-transcribe"}
+                              </button>
+                            )}
+                          </div>
+                          {txOpen && u.audio.transcript && (
+                            <div className="rounded border border-slate-200 bg-white p-2 space-y-1">
+                              <div className="flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleCopyTranscript(u.id, u.audio?.transcript || "")
+                                  }
+                                  className="inline-flex items-center gap-1 text-[10px] text-slate-500 hover:text-slate-800"
+                                >
+                                  {copiedKey === u.id ? (
+                                    <Check className="h-2.5 w-2.5 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="h-2.5 w-2.5" />
+                                  )}
+                                  {copiedKey === u.id ? "Copied" : "Copy"}
+                                </button>
+                              </div>
+                              <p className="text-[11px] leading-relaxed text-slate-700 whitespace-pre-wrap">
+                                {u.audio.transcript}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
-                    {u.text && <p className="text-xs text-slate-700">{u.text}</p>}
-                    {u.audio && <AudioNotePlayer audio={u.audio} compact />}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 
@@ -701,10 +908,11 @@ const EditTaskModal: React.FC<EditTaskModalProps> = ({
                 <VoiceRecorderButton onRecorded={setUpdateClip} compact />
                 <button
                   type="submit"
-                  disabled={!updateText.trim() && !updateClip}
-                  className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                  disabled={updateSubmitting || (!updateText.trim() && !updateClip)}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
                 >
-                  Post
+                  {updateSubmitting && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {updateSubmitting ? "Posting..." : "Post"}
                 </button>
               </div>
             </form>
@@ -897,6 +1105,49 @@ export const AdminTeamTasksScreen: React.FC = () => {
     [state.members, memberTaskMap]
   );
 
+  const retranscribeTask = async (taskId: string) => {
+    if (!useLiveApi) return;
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId && t.audio
+          ? { ...t, audio: { ...t.audio, transcriptStatus: "processing" } }
+          : t
+      ),
+    }));
+    try {
+      await teamTasksApi.retranscribeTask(taskId, { applyDraft: true });
+      setInfoToast("Re-transcribing voice note in the background…");
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : "Failed to re-transcribe audio.");
+    }
+  };
+
+  const retranscribeUpdate = async (taskId: string, updateId: string) => {
+    if (!useLiveApi) return;
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.map((t) =>
+        t.id === taskId
+          ? {
+              ...t,
+              updates: t.updates.map((u) =>
+                u.id === updateId && u.audio
+                  ? { ...u, audio: { ...u.audio, transcriptStatus: "processing" } }
+                  : u
+              ),
+            }
+          : t
+      ),
+    }));
+    try {
+      await teamTasksApi.retranscribeUpdate(updateId);
+      setInfoToast("Re-transcribing voice update in the background…");
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : "Failed to re-transcribe update.");
+    }
+  };
+
   const editingTask = useMemo(
     () => (editingTaskId ? state.tasks.find((t) => t.id === editingTaskId) || null : null),
     [editingTaskId, state.tasks]
@@ -924,9 +1175,14 @@ export const AdminTeamTasksScreen: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [infoToast]);
 
-  // Auto-poll ONLY while at least one voice task is actively being transcribed by AI
+  // Auto-poll ONLY while at least one task or update voice note is actively being transcribed by AI
   const hasProcessingAudio = useMemo(
-    () => state.tasks.some((t) => t.audio?.transcriptStatus === "processing"),
+    () =>
+      state.tasks.some(
+        (t) =>
+          t.audio?.transcriptStatus === "processing" ||
+          t.updates.some((u) => u.audio?.transcriptStatus === "processing")
+      ),
     [state.tasks]
   );
 
@@ -1782,6 +2038,8 @@ export const AdminTeamTasksScreen: React.FC = () => {
           onAddUpdate={(text, authorId, clip) =>
             addUpdate(editingTask.id, text, authorId, clip)
           }
+          onRetranscribeTask={() => retranscribeTask(editingTask.id)}
+          onRetranscribeUpdate={(uId) => retranscribeUpdate(editingTask.id, uId)}
           onOpenWhatsApp={openWhatsApp}
           onApplyAiSuggestion={(sug) => applyAiSuggestion(editingTask.id, sug)}
           useLiveApi={useLiveApi}
